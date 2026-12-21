@@ -1,5 +1,5 @@
-// The page: the plan, a caption under it saying what is happening, and a key of the ten,
-// where striking a name out leaves that machine behind.
+// The page: the plan, a line saying what is happening, and a key of the ten.
+// Clicking a name leaves that machine out.
 import { ROSTER, DT, W, H, night, step, run } from './sim.js'
 import { draw, forget } from './draw.js'
 
@@ -11,15 +11,15 @@ function start(root) {
   canvas.setAttribute('role', 'img')
   canvas.setAttribute('aria-label', 'A plan of the night, from the treeline on the left, across the sensors, the river and the mines, to the wall and the base on the right.')
   const when = el('span', 'when'), what = el('span', 'what')
-  const play = el('button', null, 'Play'), again = el('button', null, 'start again'), next = el('button', null, 'try another night')
-  const tryIt = el('button', null, 'Play this team\u2019s two hundred nights'), tally = el('span', 'result')
+  const play = el('button', null, 'Play'), again = el('button', null, 'Restart'), next = el('button', null, 'Next night')
+  const tryIt = el('button', null, 'Run 200 nights with this team'), tally = el('span', 'result')
   const key = el('ol', 'key'), rows = {}
   let seed = 1, S, playing = false, focus = 0, dirty = true, carry = 0, last = 0, size = 0, ticket = 0
 
   for (const [i, r] of ROSTER.entries()) {
     const b = el('button', null, el('span', 'n', String(i + 1)), ' ', el('span', 'nm', r.name))
     b.setAttribute('aria-pressed', 'true')
-    b.title = `Leave the ${r.name} behind`
+    b.title = `Leave the ${r.name} out`
     const st = el('span', 'st'), li = el('li', null, b, ' ', el('span', 'job', r.job), st)
     key.append(li)
     rows[r.key] = { st, on: true }
@@ -27,7 +27,7 @@ function start(root) {
       const row = rows[r.key]
       row.on = !row.on
       b.setAttribute('aria-pressed', String(row.on))
-      b.title = row.on ? `Leave the ${r.name} behind` : `Bring the ${r.name} back`
+      b.title = row.on ? `Leave the ${r.name} out` : `Put the ${r.name} back`
       li.classList.toggle('out', !row.on)
       ticket++; tryIt.disabled = false; tally.textContent = ''
       reset()
@@ -38,10 +38,10 @@ function start(root) {
   const log = el('ol', 'told')
   root.replaceChildren(canvas, el('figcaption', null,
     el('p', 'now', when, ' ', what),
-    el('p', 'ctl', play, ', ', again, ', or ', next, '.'),
+    el('p', 'ctl', play, ' \u00b7 ', again, ' \u00b7 ', next),
     key,
-    el('p', 'hint', 'Click a name to leave that machine behind, and again to bring it back.'),
-    el('details', 'all', el('summary', null, 'Everything that has happened tonight'), log),
+    el('p', 'hint', 'Click a name to leave it out.'),
+    el('details', 'all', el('summary', null, 'Log'), log),
     el('p', 'tally', tryIt, ' ', tally)))
 
   const keys = () => ROSTER.map(r => r.key).filter(k => rows[k].on)
@@ -50,19 +50,19 @@ function start(root) {
 
   function reset() { S = night(seed, keys()); carry = 0; playing = false; dirty = true; text() }
   function text() {
-    let s = `Night ${seed}, ${mmss(S.t)} after dusk.`
-    if (S.over) s += S.won ? ' The base is dark.' : ' The night is lost.'
-    else if (S.alarmed) s += ` The alarm went up at ${mmss(S.tAlarm)}, and the base is reinforced at ${mmss(S.deadline)}.`
-    else s += ' No alarm yet.'
+    let s = `Night ${seed}, ${mmss(S.t)}.`
+    if (S.over) s += S.won ? ' Won.' : ' Lost.'
+    else if (S.alarmed) s += ` Alarm at ${mmss(S.tAlarm)}, reinforced at ${mmss(S.deadline)}.`
+    else s += ' No alarm.'
     when.textContent = s
     what.textContent = sentence(S.log[S.log.length - 1].text)
-    play.textContent = playing && !S.over ? 'Pause' : S.t > 0 && !S.over ? 'Go on' : 'Play'
+    play.textContent = playing && !S.over ? 'Pause' : 'Play'
     for (const u of S.units) rows[u.key].st.textContent = status(u)
     if (log.night !== S) { log.replaceChildren(); log.night = S }
     for (const l of S.log.slice(log.children.length)) log.append(el('li', null, el('span', 't', mmss(l.t)), ' ', sentence(l.text)))
   }
   function status(u) {
-    if (!u.present) return ' (left behind)'
+    if (!u.present) return ' (left out)'
     if (u.gone) return ' (destroyed)'
     if (u.down) return ' (down)'
     if (u.key === 'hands' && S.inner.phase === 'console') return ' (at the console)'
@@ -101,7 +101,7 @@ function start(root) {
       if (my !== ticket) return
       const t0 = performance.now()
       while (s <= 200 && performance.now() - t0 < 30) if (run(s++, k).won) won++
-      tally.textContent = s <= 200 ? `${s - 1} so far\u2026` : `The small one reached the console on ${won} of them.`
+      tally.textContent = s <= 200 ? `${s - 1}\u2026` : `${won} of 200 won.`
       if (s <= 200) setTimeout(chunk, 0); else tryIt.disabled = false
     }
     chunk()

@@ -16,16 +16,16 @@ const REINFORCED = 480, DAWN = 1500              // seconds: after the alarm, an
 const SPACING = 6
 
 export const ROSTER = [
-  { key: 'scout',    name: 'scout',     hp: 4,  speed: 2.4, weight: 1, job: 'finds a way between the sensors' },
-  { key: 'diver',    name: 'diver',     hp: 6,  speed: 1.5, weight: 2, job: 'cuts the bars of the culvert under water' },
-  { key: 'sapper',   name: 'sapper',    hp: 8,  speed: 1.2, weight: 2, job: 'lifts the mines out of one lane' },
-  { key: 'shield',   name: 'shield',    hp: 90, speed: 1.2, weight: 4, job: 'walks in front and takes the fire' },
-  { key: 'lurker',   name: 'lurker',    hp: 20, speed: 1.4, weight: 3, job: 'waits in a crater for the patrol' },
+  { key: 'scout',    name: 'scout',     hp: 4,  speed: 2.4, weight: 1, job: 'finds a way through the sensors' },
+  { key: 'diver',    name: 'diver',     hp: 6,  speed: 1.5, weight: 2, job: 'cuts the bars under water' },
+  { key: 'sapper',   name: 'sapper',    hp: 8,  speed: 1.2, weight: 2, job: 'lifts mines' },
+  { key: 'shield',   name: 'shield',    hp: 90, speed: 1.2, weight: 4, job: 'takes the fire' },
+  { key: 'lurker',   name: 'lurker',    hp: 20, speed: 1.4, weight: 3, job: 'ambushes the patrol' },
   { key: 'climber',  name: 'climber',   hp: 10, speed: 1.4, weight: 2, job: 'carries a launcher up the wall' },
-  { key: 'gunner',   name: 'gunner',    hp: 30, speed: 1.2, weight: 4, job: 'has ninety seconds of ammunition' },
-  { key: 'mechanic', name: 'mechanic',  hp: 12, speed: 1.4, weight: 2, job: 'mends the others' },
-  { key: 'walker',   name: 'walker',    hp: 25, speed: 1.5, weight: 3, job: 'can climb stairs and open doors' },
-  { key: 'hands',    name: 'small one', hp: 3,  speed: 1.6, weight: 1, job: 'carries nothing' },
+  { key: 'gunner',   name: 'gunner',    hp: 30, speed: 1.2, weight: 4, job: '90 seconds of ammunition' },
+  { key: 'mechanic', name: 'mechanic',  hp: 12, speed: 1.4, weight: 2, job: 'repairs the others' },
+  { key: 'walker',   name: 'walker',    hp: 25, speed: 1.5, weight: 3, job: 'stairs and doors' },
+  { key: 'hands',    name: 'small one', hp: 3,  speed: 1.6, weight: 1, job: 'no weapon' },
 ]
 const START = { scout: 66, diver: 60, sapper: 54, shield: 60, gunner: 54, walker: 48,
                 hands: 42, mechanic: 36, climber: 30, lurker: 24 }
@@ -176,10 +176,9 @@ export function night(seed, team = ROSTER.map(r => r.key)) {
               inner: { phase: '', timer: 0, who: null }, over: false, won: false, why: '' }
   for (const u of units) place(S, u)
   const n10 = units.filter(u => u.present).length
-  say(S, n10 === 10 ? 'ten machines wait at the treeline' : `${words[n10]} machine${n10 === 1 ? '' : 's'} wait${n10 === 1 ? 's' : ''} at the treeline`)
+  say(S, `${n10} at the treeline`)
   return S
 }
-const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 
 export function step(S) {
   if (S.over) return S
@@ -219,7 +218,7 @@ function plan(S) {
 
   if (!S.assault && front >= k.hold - 1) {
     S.assault = true; S.tAssault = S.t
-    say(S, 'the column reaches the big crater, out of the tower\u2019s sight')
+    say(S, 'column in the big crater')
     for (const [key, phase] of [['gunner', 'to post'], ['lurker', 'to post'], ['climber', 'to wall']]) {
       const u = U[key]
       if (usable(S, u) && (u.order === 'column' || u.order === 'idle')) { u.order = 'free'; u.phase = phase }
@@ -231,13 +230,13 @@ function plan(S) {
     const late = S.deadline - S.t < 220
     if (!up || late || (!hope && (active(U.shield) || S.t - S.tAssault > 120))) {
       S.advance = true
-      say(S, up ? 'the column goes for the gate with the tower still firing' : 'the column goes for the gate')
+      say(S, up ? 'column goes for the gate, tower still up' : 'column goes for the gate')
     }
   }
   if (S.advance && !S.gateOpen && front >= k.gate - 3 && !usable(S, U.climber)) {
     const Wk = U.walker
-    if (active(Wk) && Wk.order === 'column') { Wk.order = 'free'; Wk.phase = 'force'; Wk.timer = 0; say(S, 'the walker goes to work on the gate') }
-    else if (!usable(S, Wk)) return fail(S, 'nobody is left who can open the gate')
+    if (active(Wk) && Wk.order === 'column') { Wk.order = 'free'; Wk.phase = 'force'; Wk.timer = 0; say(S, 'walker forcing the gate') }
+    else if (!usable(S, Wk)) return fail(S, 'nobody left to open the gate')
   }
 
   let hold = S.p.len
@@ -259,18 +258,18 @@ function act(S, u) {
 
 const JOBS = {
   scout(S, u) {
-    if (lead(S, u, Infinity, S.k.bank)) { S.pathMarked = true; say(S, 'the scout is through the sensors and has marked a way'); idle(u) }
+    if (lead(S, u, Infinity, S.k.bank)) { S.pathMarked = true; say(S, 'scout through the sensors'); idle(u) }
     for (const s of S.w.sensors) if (!s.known && hyp(s.x - u.x, s.y - u.y) < 34) s.known = true
   },
   diver(S, u) {
     const sc = S.U.scout
     if (u.phase === 'go') {
       if (lead(S, u, active(sc) && !S.pathMarked ? sc.s - 10 : Infinity, S.k.culvert)) {
-        u.phase = 'cut'; u.timer = 6 + 4 * S.R(); say(S, 'the diver is at the culvert, under water')
+        u.phase = 'cut'; u.timer = 6 + 4 * S.R(); say(S, 'diver at the culvert')
       }
     } else if (u.phase === 'cut' && (u.timer -= DT) <= 0) {
       if (--S.w.bars > 0) u.timer = 6 + 4 * S.R()
-      else { S.culvertOpen = true; say(S, 'the diver cuts the last bar, and the culvert is open'); idle(u) }
+      else { S.culvertOpen = true; say(S, 'culvert open'); idle(u) }
     }
   },
   sapper(S, u) {
@@ -278,24 +277,24 @@ const JOBS = {
     if (u.phase === 'go') {
       let cap = active(sc) && !S.pathMarked ? sc.s - 16 : Infinity
       if (!S.culvertOpen && usable(S, S.U.diver)) cap = Math.min(cap, k.bank - 1)
-      if (lead(S, u, cap, k.mines - 1)) { u.phase = 'sweep'; say(S, 'the sapper starts on the mines') }
+      if (lead(S, u, cap, k.mines - 1)) { u.phase = 'sweep'; say(S, 'sapper into the mines') }
     } else if (u.phase === 'lift') {
       if ((u.timer -= DT) <= 0) {
         if (S.R() < 0.02) blast(S, u.mine)
-        else { u.mine.state = 'lifted'; say(S, 'the sapper lifts a mine') }
+        else { u.mine.state = 'lifted'; say(S, 'mine lifted') }
         u.phase = 'sweep'
       }
     } else if (u.phase === 'sweep') {
       const m = mineNear(S, u.x - 1, u.x + 2.5, u.y, 4)
       if (m) { u.phase = 'lift'; u.mine = m; u.timer = 4 + 3 * S.R() }
-      else if (lead(S, u, Infinity, k.minesEnd)) { S.laneClear = true; say(S, 'the lane through the mines is clear'); idle(u) }
+      else if (lead(S, u, Infinity, k.minesEnd)) { S.laneClear = true; say(S, 'lane clear'); idle(u) }
     }
   },
   gunner(S, u) {
-    if (u.phase === 'to post' && go(S, u, S.w.gun.x, S.w.gun.y)) { u.phase = 'post'; say(S, 'the gunner settles into a crater facing the tower') }
+    if (u.phase === 'to post' && go(S, u, S.w.gun.x, S.w.gun.y)) { u.phase = 'post'; say(S, 'gunner in position') }
   },
   lurker(S, u) {
-    if (u.phase === 'to post' && go(S, u, S.w.lurk.x, S.w.lurk.y)) { u.phase = 'post'; say(S, 'the lurker settles into a crater on the north side and waits') }
+    if (u.phase === 'to post' && go(S, u, S.w.lurk.x, S.w.lurk.y)) { u.phase = 'post'; say(S, 'lurker in position') }
   },
   climber(S, u) {
     const w = S.w, T = w.tower
@@ -304,25 +303,25 @@ const JOBS = {
         if (go(S, u, w.climb.x - 100, w.climb.y)) u.phase = 'along'
         break
       case 'along':
-        if (go(S, u, w.climb.x, w.climb.y)) { u.phase = 'climb'; u.timer = 20; u.onWall = true; say(S, 'the climber starts up the wall') }
+        if (go(S, u, w.climb.x, w.climb.y)) { u.phase = 'climb'; u.timer = 20; u.onWall = true; say(S, 'climber at the wall') }
         break
       case 'climb':
         u.x = w.climb.x + 5 * (1 - u.timer / 20)
-        if ((u.timer -= DT) <= 0) { u.phase = 'haul'; u.timer = 12; say(S, 'the climber is on the wall, pulling the launcher up after it') }
+        if ((u.timer -= DT) <= 0) { u.phase = 'haul'; u.timer = 12; say(S, 'climber on the wall') }
         break
       case 'haul': if ((u.timer -= DT) <= 0) { u.phase = T.alive ? 'aim' : 'drop'; u.timer = T.alive ? 5 : 8 } break
       case 'reload': if ((u.timer -= DT) <= 0) { u.phase = T.alive ? 'aim' : 'drop'; u.timer = T.alive ? 5 : 8 } break
       case 'aim':
         if ((u.timer -= DT) > 0) break
         u.missiles--
-        alarm(S, 'the climber fires at the tower')
+        alarm(S, 'missile fired')
         if (!S.quiet) S.fx.push({ kind: 'missile', x1: u.x, y1: u.y, x2: T.x, y2: T.y, t: S.t })
-        if (S.R() < 0.8) { T.alive = false; say(S, 'the tower is down') }
-        else say(S, 'the missile misses the tower')
+        if (S.R() < 0.8) { T.alive = false; say(S, 'tower down') }
+        else say(S, 'missile missed')
         if (T.alive && u.missiles > 0) { u.phase = 'reload'; u.timer = 12 } else { u.phase = 'drop'; u.timer = 8 }
         break
       case 'drop':
-        if ((u.timer -= DT) <= 0) { u.onWall = false; u.x = X.wall + 8; u.phase = 'to gate'; say(S, 'the climber drops down inside the wall') }
+        if ((u.timer -= DT) <= 0) { u.onWall = false; u.x = X.wall + 8; u.phase = 'to gate'; say(S, 'climber inside the wall') }
         break
       case 'to gate':
         if (S.gateOpen) park(S, u)
@@ -330,7 +329,7 @@ const JOBS = {
         break
       case 'open':
         if (S.gateOpen) park(S, u)
-        else if ((u.timer -= DT) <= 0) { S.gateOpen = true; say(S, 'the climber opens the gate from inside'); park(S, u) }
+        else if ((u.timer -= DT) <= 0) { S.gateOpen = true; say(S, 'gate opened from inside'); park(S, u) }
         break
     }
   },
@@ -339,7 +338,7 @@ const JOBS = {
     const g = at(S.p, S.k.gate)
     if (S.gateOpen) { u.order = 'column'; u.phase = ''; u.s = S.k.gate; return }
     if (u.timer > 0 || go(S, u, g.x, g.y)) {
-      if ((u.timer += DT) >= 25) { S.gateOpen = true; say(S, 'the walker forces the gate'); u.order = 'column'; u.phase = ''; u.s = S.k.gate }
+      if ((u.timer += DT) >= 25) { S.gateOpen = true; say(S, 'gate forced'); u.order = 'column'; u.phase = ''; u.s = S.k.gate }
     }
   },
 }
@@ -364,7 +363,7 @@ function mend(S, u) {
     const tx = t.onWall ? X.wall - 4 : t.x, ty = t.y
     if (hyp(tx - u.x, ty - u.y) > 2.5) return go(S, u, tx, ty)
     if (!t.down) return void (t.hp = Math.min(t.max, t.hp + 1.5 * DT))
-    if ((u.timer += DT) >= 25) { t.down = false; t.hp = Math.ceil(t.max * 0.3); u.timer = 0; say(S, `the mechanic gets the ${t.name} going again`) }
+    if ((u.timer += DT) >= 25) { t.down = false; t.hp = Math.ceil(t.max * 0.3); u.timer = 0; say(S, `${t.name} repaired`) }
     return
   }
   if (u.order !== 'free') return u.order === 'park' ? go(S, u, u.tx, u.ty) : undefined
@@ -440,11 +439,11 @@ function feel(S, u) {
   if (!S.alarmed && u.x > X.field - SENSOR_R && u.x < X.fieldEnd + SENSOR_R) {
     for (const s of S.w.sensors) if (hyp(u.x - s.x, u.y - s.y) < s.r && S.R() < SPOT * DT) {
       s.tripped = s.known = true
-      return alarm(S, `the ${u.name} sets off a sensor`)
+      return alarm(S, `sensor tripped by the ${u.name}`)
     }
   }
   if (!S.alarmed && !S.culvertOpen && u.key !== 'diver' && u.x > X.river && u.x < X.riverEnd && S.R() < FORD * DT) {
-    alarm(S, `something on the bank hears the ${u.name} wading the river`)
+    alarm(S, `${u.name} heard in the river`)
   }
   if (u.x > X.mines - 3 && u.x < X.minesEnd + 3) {
     const m = mineNear(S, u.x - 2.2, u.x + 2.2, u.y, 2.2, u)
@@ -464,21 +463,21 @@ function blast(S, m) {
   m.state = 'blown'
   if (!S.quiet) S.fx.push({ kind: 'blast', x1: m.x, y1: m.y, t: S.t })
   const near = S.units.filter(u => u.present && !u.gone && hyp(u.x - m.x, u.y - m.y) < 9)
-  alarm(S, near.length ? `a mine goes off under the ${near.sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0].name}` : 'a mine goes off')
+  alarm(S, near.length ? `mine under the ${near.sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0].name}` : 'mine went off')
   for (const u of near) {
-    if (hyp(u.x - m.x, u.y - m.y) < 3) { u.gone = true; u.hp = 0; say(S, `the ${u.name} is destroyed`) }
+    if (hyp(u.x - m.x, u.y - m.y) < 3) { u.gone = true; u.hp = 0; say(S, `${u.name} destroyed`) }
     else hurt(S, u, 8)
   }
 }
 function alarm(S, why) {
   if (S.alarmed) return say(S, why)
   S.alarmed = true; S.tAlarm = S.t; S.deadline = Math.min(DAWN, S.t + REINFORCED)
-  say(S, `${why}, and the alarm goes up`)
+  say(S, `${why}, alarm`)
 }
 function hurt(S, u, n) {
   if (!active(u)) return
   u.hp -= n
-  if (u.hp <= 0) { u.hp = 0; u.down = true; say(S, `the ${u.name} is down`) }
+  if (u.hp <= 0) { u.hp = 0; u.down = true; say(S, `${u.name} down`) }
 }
 const cover = (S, u) => !u.moved && S.w.craters.some(c => hyp(u.x - c.x, u.y - c.y) < c.r + 3)
 const outside = u => active(u) && (u.x < X.wall - 1 || u.onWall)
@@ -491,14 +490,14 @@ function defend(S) {
     const sight = S.alarmed ? ALARM_SIGHT : NIGHT_SIGHT
     let best = null, bd = sight
     for (const u of S.units) if (outside(u)) { const d = hyp(u.x - T.x, u.y - T.y); if (d < bd) { bd = d; best = u } }
-    if (best && !S.alarmed) alarm(S, `the tower sees the ${best.name}`)
+    if (best && !S.alarmed) alarm(S, `tower sees the ${best.name}`)
     if (best) {
       for (T.acc += TOWER_RATE * DT; T.acc >= 1; T.acc--) towerShot(S, T, best, bd)
     } else T.acc = 0
   }
   if (S.alarmed && !S.drones.length && S.t >= S.tAlarm + PATROL_DELAY) {
     for (let i = 0; i < PATROL; i++) S.drones.push({ x: S.w.door.x - 2, y: S.w.door.y + i * 5, hp: 6, acc: 0 })
-    say(S, 'a patrol of four drones comes out of the north door')
+    say(S, 'patrol out, four drones')
   }
   for (const d of S.drones) if (d.hp > 0) drone(S, d)
 }
@@ -544,13 +543,13 @@ function fight(S) {
       G.ammo -= DT
       for (G.acc += 4 * DT; G.acc >= 1; G.acc--) hitDrone(S, G, d, 0.3)
     } else if (G.phase === 'post' && T.alive && S.alarmed && hyp(G.x - T.x, G.y - T.y) < 320) {
-      if (!G.firing) { G.firing = true; say(S, 'the gunner opens up on the tower') }
+      if (!G.firing) { G.firing = true; say(S, 'gunner firing on the tower') }
       G.ammo -= DT
       T.suppressed = true
       if (!S.quiet) S.fx.push({ kind: 'shot', x1: G.x, y1: G.y, x2: T.x, y2: T.y, hit: false, t: S.t })
-      if (S.R() < 0.006 * DT) { T.alive = false; say(S, 'the gunner knocks out the tower') }
+      if (S.R() < 0.006 * DT) { T.alive = false; say(S, 'tower down (gunner)') }
     }
-    if (G.ammo <= 0) say(S, 'the gunner is out of ammunition')
+    if (G.ammo <= 0) say(S, 'gunner out of ammunition')
   }
   if (active(Wk) && Wk.x < X.wall) {
     const d = nearest(Wk, live, 60)
@@ -565,7 +564,7 @@ function nearest(u, list, range) {
 function hitDrone(S, u, d, p) {
   const hit = S.R() < p
   if (!S.quiet) S.fx.push({ kind: 'shot', x1: u.x, y1: u.y, x2: d.x, y2: d.y, hit, t: S.t })
-  if (hit && --d.hp === 0) say(S, `the ${u.name} brings down a drone`)
+  if (hit && --d.hp === 0) say(S, `drone down (${u.name})`)
 }
 
 // ---------------------------------------------------------------- inside: stairs, doors, a console
@@ -577,16 +576,16 @@ function interior(S) {
     let front = -1
     for (const u of S.units) if (u.order === 'column' && active(u)) front = Math.max(front, u.s)
     if (!S.gateOpen || front < end - 6) return
-    if (!Hd.present) return fail(S, 'nobody here has the hands to work the console')
+    if (!Hd.present) return fail(S, 'nobody to work the console')
     if (!active(Hd) || Hd.order !== 'column' || Hd.s < end - 6) return
     if (active(Wk) && Wk.order === 'column' && Wk.s >= end - 9) {
       Object.assign(I, { phase: 'door', timer: 8, who: Wk }); Wk.order = 'task'; Hd.order = 'carried'
-      say(S, 'the walker opens the door of the control building')
+      say(S, 'walker at the door')
     } else if (!usable(S, Wk)) {
-      if (!usable(S, C)) return fail(S, 'nobody is left who can carry the small one up the stairs')
+      if (!usable(S, C)) return fail(S, 'nobody left to carry the small one')
       if (active(C) && C.x > X.wall && !C.onWall) {
         Object.assign(I, { phase: 'fetch', timer: 0, who: C }); C.order = 'task'; Hd.order = 'carried'
-        say(S, 'with no walker, the climber takes the small one up the outside of the building')
+        say(S, 'no walker, climber carrying the small one up the outside')
       }
     }
     return
@@ -594,14 +593,14 @@ function interior(S) {
   const who = I.who, ride = () => { Hd.x = who.x + 3; Hd.y = who.y + 2 }
   const via = (pts, f) => { const q = at(line(pts), f * line(pts).len); who.x = q.x; who.y = q.y }
   switch (I.phase) {
-    case 'door': who.x = b.door.x; who.y = b.door.y; ride(); if ((I.timer -= DT) <= 0) { I.phase = 'stairs'; I.timer = 15; say(S, 'the walker carries the small one up the stairs') } break
+    case 'door': who.x = b.door.x; who.y = b.door.y; ride(); if ((I.timer -= DT) <= 0) { I.phase = 'stairs'; I.timer = 15; say(S, 'up the stairs') } break
     case 'stairs': via([b.door, b.stairs, b.inner], 1 - I.timer / 15); ride(); if ((I.timer -= DT) <= 0) { I.phase = 'door2'; I.timer = 8 } break
-    case 'door2': if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'the small one is at the console') } break
+    case 'door2': if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'small one at the console') } break
     case 'fetch': if (go(S, who, b.door.x - 3, b.door.y)) { I.phase = 'outside'; I.timer = 45 } break
-    case 'outside': via([b.door, { x: b.x + 2, y: b.y - 4 }, { x: b.console.x, y: b.y - 4 }], 1 - I.timer / 45); ride(); if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'the small one goes in through a window and finds the console') } break
+    case 'outside': via([b.door, { x: b.x + 2, y: b.y - 4 }, { x: b.console.x, y: b.y - 4 }], 1 - I.timer / 45); ride(); if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'small one in through a window') } break
     case 'console':
       Hd.x = b.console.x; Hd.y = b.console.y
-      if ((I.timer -= DT) <= 0) { S.over = S.won = true; say(S, 'the small one has its hands on the console, and the base goes dark') }
+      if ((I.timer -= DT) <= 0) { S.over = S.won = true; say(S, 'base shut down') }
       break
   }
 }
@@ -611,10 +610,10 @@ function interior(S) {
 function end(S) {
   if (S.over) return
   const U = S.U, Hd = U.hands
-  if (Hd.present && Hd.gone) return fail(S, 'the small one is lost')
-  if (Hd.present && Hd.down && !active(U.mechanic)) return fail(S, 'the small one is down, and nobody is left to mend it')
-  if (S.t >= S.deadline) return fail(S, S.alarmed ? 'the base is reinforced' : 'it is dawn')
-  if (!S.units.some(active)) return fail(S, 'nothing is left standing')
+  if (Hd.present && Hd.gone) return fail(S, 'small one destroyed')
+  if (Hd.present && Hd.down && !active(U.mechanic)) return fail(S, 'small one down, nobody to repair it')
+  if (S.t >= S.deadline) return fail(S, S.alarmed ? 'base reinforced' : 'dawn')
+  if (!S.units.some(active)) return fail(S, 'nothing left')
 }
 function fail(S, why) { if (!S.over) { S.over = true; S.won = false; S.why = why; say(S, why) } }
 function say(S, text) { S.log.push({ t: S.t, text }) }

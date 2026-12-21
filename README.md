@@ -1,31 +1,29 @@
 # Ten Machines
 
-Ten machines, each built for one job, and one night to get the smallest of them, the one that carries nothing, to a console inside a guarded base. After "AI Army Robots Explained", a story by Aegis Prime on YouTube (2026).
+A simulation of ten robots, each with one job, breaking into a guarded base. Based on "AI Army Robots Explained" by Aegis Prime on YouTube (December 2026).
 
-Play it at <https://hg4220262-dev.github.io/ten-machines/>. The notes on it are at <https://shotaronoda.com/writing/ten-machines/>.
+Live: <https://hg4220262-dev.github.io/ten-machines/>. Notes: <https://shotaronoda.com/writing/ten-machines/>.
 
-## The night
+## The robots
 
-A treeline, 34 sensors in the grass, a river with a barred culvert under it, 160 mines, open ground with craters under a gun tower, a wall, and a building with stairs and a console at the top. The ten share one plan:
-
-| | machine | job |
+| | robot | job |
 |---|---|---|
-| 1 | scout | finds a way between the sensors |
-| 2 | diver | cuts the bars of the culvert under water |
-| 3 | sapper | lifts the mines out of one lane |
-| 4 | shield | walks in front and takes the fire |
-| 5 | lurker | waits in a crater for the patrol |
+| 1 | scout | finds a way through the sensors |
+| 2 | diver | cuts the bars under water |
+| 3 | sapper | lifts mines |
+| 4 | shield | takes the fire |
+| 5 | lurker | ambushes the patrol |
 | 6 | climber | carries a launcher up the wall |
-| 7 | gunner | has ninety seconds of ammunition |
-| 8 | mechanic | mends the others |
-| 9 | walker | can climb stairs and open doors |
-| 10 | small one | carries nothing |
+| 7 | gunner | 90 seconds of ammunition |
+| 8 | mechanic | repairs the others |
+| 9 | walker | stairs and doors |
+| 10 | small one | no weapon |
 
-Once the alarm goes up, the base is reinforced in eight minutes. Dawn comes 25 minutes after dusk. On the page you can click any machine's name to leave it behind and play the night again.
+The base has 34 sensors, a river with a barred culvert, 160 mines, a gun tower, a wall, and a building with stairs and a console. The night is won when the small one reaches the console. After the alarm the base is reinforced in 8 minutes; dawn is at 25 minutes. Click a name in the key to leave that robot out.
 
 ## Running it
 
-The page is plain HTML and ES modules with no build step and no dependencies. Browsers will not load modules from `file://`, so serve the folder:
+No build step and no dependencies. Browsers will not load ES modules from `file://`, so serve the folder:
 
 ```
 python3 -m http.server
@@ -33,7 +31,7 @@ python3 -m http.server
 
 and open <http://localhost:8000>.
 
-`node ten.mjs` plays 200 nights with the whole team, with each machine left out, with each pair left out, and with each machine alone. It takes about a minute and a half.
+`node ten.mjs` runs 200 nights with all ten, with each one left out, with each pair left out, and with each one alone (about 90 seconds):
 
 ```
 all ten                 178  89%
@@ -49,17 +47,17 @@ without the walker      172  86%
 without the small one     0   0%
 ```
 
-Any one of them alone wins 0 of 2,000. Some only show up in pairs. Without the walker and the climber together, or the climber and the gunner, the team wins none of the 200 nights. The full output is in [ten.txt](ten.txt).
+Any one alone: 0 of 2000. Walker and climber left out together: 0. Climber and gunner together: 0. Full output in [ten.txt](ten.txt).
 
 ## Files
 
-- `sim.js`: the world, the plan and the dice. It does no drawing and runs the same in Node and in a browser. Night *n* is seed *n* (mulberry32), so a team's count never changes from run to run.
-- `draw.js`: draws a night as a plan in pen and ink. Each stroke wobbles the way a hand does, and takes its wobble from where it is, so the drawing is the same every time.
-- `main.js`: the page, with a caption saying what is happening, a key of the ten (click a name to leave that machine behind), and the 200-night tally.
+- `sim.js`: the simulation. No drawing; runs in Node or a browser. Night *n* uses seed *n* (mulberry32), so results are reproducible.
+- `draw.js`: draws the plan. Strokes are jittered to look hand-drawn, seeded by position so they don't change between frames.
+- `main.js`: the page.
 - `ten.mjs`: the table above.
 
-Every number that decides the outcome is a constant at the top of `sim.js` or in `ROSTER`: how far the tower sees, how often it hits, how long the alarm leaves, how many hits each machine can take. I made them up, and changing them changes the table.
+The parameters (tower range and accuracy, the 8-minute deadline, each robot's speed and hit points) are constants at the top of `sim.js` and in `ROSTER`. They are made up.
 
 ## Licence
 
-The code is under the MIT licence (see `LICENSE`). EB Garamond and Courier Prime are under the SIL Open Font Licence, with their licences in `fonts/`.
+Code: MIT (`LICENSE`). Fonts: EB Garamond and Courier Prime, SIL Open Font Licence (`fonts/`).
