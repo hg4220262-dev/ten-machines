@@ -1,0 +1,30 @@
+Nights won out of 200, the same 200 nights for every team.
+
+all ten                 178  89%
+without the scout        20  10%
+without the diver        16   8%
+without the sapper       45  23%
+without the shield      150  75%
+without the lurker       64  32%
+without the climber      65  33%
+without the gunner      162  81%
+without the mechanic    172  86%
+without the walker      172  86%
+without the small one     0   0%
+
+Without two of them. The small one is needed every time, so it is left out of this.
+
+             scout    diver   sapper   shield   lurker  climber   gunner mechanic   walker
+scout           20        3        8       17        5        6       16       19       18
+diver                    16       11       16       10        5       15       17       19
+sapper                            45       37       13        5       43       45       45
+shield                                    150      115       61      133      145      146
+lurker                                              64       41       61       59       75
+climber                                                      65        0       61        0
+gunner                                                               162      156      158
+mechanic                                                                      172      165
+walker                                                                                 172
+
+(On the diagonal, one left out; elsewhere, the two in that row and column.)
+
+Any one of them alone: 0 of 2000.

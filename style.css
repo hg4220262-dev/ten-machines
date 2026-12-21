@@ -1,0 +1,45 @@
+/* Black on white, EB Garamond, the plan and the log in Courier Prime. */
+@font-face{font-family:"EB Garamond";font-weight:400;src:url(fonts/garamond.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"EB Garamond";font-weight:400;font-style:italic;src:url(fonts/garamondi.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Courier Prime";font-weight:400;src:url(fonts/courier.woff2) format("woff2");font-display:swap}
+:root{--serif:"EB Garamond",Garamond,serif;--mono:"Courier Prime",ui-monospace,Menlo,monospace;--ink:#000;--paper:#fff;--gut:clamp(16px,2vw,32px);color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:400 19px/1.6 var(--serif);color:var(--ink);background:var(--paper)}
+h1,p,ol{margin:0;font-weight:400}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+main{max-width:1040px;margin:0 auto;padding:clamp(28px,5vw,64px) clamp(20px,4vw,56px) 80px}
+h1{font-size:clamp(34px,4.6vw,56px);line-height:1.08}
+.lede{max-width:36em;margin-top:18px;font-size:18px}
+.note{margin-top:40px;font-size:16px;max-width:36em}
+
+/* the figure: the same rules as on shotaronoda.com */
+.ten{margin-top:40px}
+.ten canvas{display:block;width:100%;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+.ten .clock{font:400 14px/1.5 var(--mono);margin-top:12px;min-height:1.5em}
+.ten .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:4px;font-size:17px}
+.ten button{min-height:36px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.ten button:hover{text-decoration-thickness:2px}
+.ten button:disabled{opacity:.4;cursor:default}
+.ten .speeds{display:inline-flex;gap:0 14px;margin-left:auto;font:400 14px var(--mono)}
+.ten .speed[aria-pressed=true]{text-decoration:none}
+.ten .team{list-style:none;padding:0;margin:18px 0 0;border-top:1px solid var(--ink)}
+.ten .team li{display:grid;grid-template-columns:minmax(0,1fr) 16em;gap:0 var(--gut);align-items:baseline;padding:5px 0;border-bottom:1px solid #ddd;font-size:16px}
+.ten .team label{display:grid;grid-template-columns:auto 1.6em 6.2em minmax(0,1fr);gap:0 10px;align-items:baseline;cursor:pointer}
+.ten .team input{margin:0;accent-color:var(--ink)}
+.ten .n,.ten .st{font-family:var(--mono);font-size:13px}
+.ten .job{font-style:italic}
+.ten .st{text-align:right}
+.ten .team li:has(input:not(:checked)) label>span{opacity:.4}
+.ten .log{list-style:none;padding:0;margin:18px 0 0;font:400 13px/1.55 var(--mono);height:10.9em;overflow-y:auto}
+.ten .log .t{display:inline-block;min-width:3.4em}
+.ten .tally{margin-top:14px;font-size:17px}
+.ten .result{font-style:italic}
+@media (max-width:820px){
+  .ten .team li{grid-template-columns:1fr;font-size:15px}
+  .ten .team label{display:flex;flex-wrap:wrap;gap:0 8px}
+  .ten .n{width:1.6em}
+  .ten .st{text-align:left;padding-left:calc(1.6em + 30px)}
+  .ten .speeds{margin-left:0}
+}
