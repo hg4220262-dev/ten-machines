@@ -21,7 +21,7 @@ A treeline, 34 sensors in the grass, a river with a barred culvert under it, 160
 | 9 | walker | can climb stairs and open doors |
 | 10 | small one | carries nothing |
 
-Once the alarm goes up, the base is reinforced in eight minutes. Dawn comes 25 minutes after dusk. On the page you can untick any machine to leave it behind and play the night again.
+Once the alarm goes up, the base is reinforced in eight minutes. Dawn comes 25 minutes after dusk. On the page you can click any machine's name to leave it behind and play the night again.
 
 ## Running it
 
@@ -54,8 +54,8 @@ Any one of them alone wins 0 of 2,000. Some only show up in pairs. Without the w
 ## Files
 
 - `sim.js`: the world, the plan and the dice. It does no drawing and runs the same in Node and in a browser. Night *n* is seed *n* (mulberry32), so a team's count never changes from run to run.
-- `draw.js`: draws a night as a plan, black on white.
-- `main.js`: the page, with the clock, the ten checkboxes, the log and the 200-night tally.
+- `draw.js`: draws a night as a plan in pen and ink. Each stroke wobbles the way a hand does, and takes its wobble from where it is, so the drawing is the same every time.
+- `main.js`: the page, with a caption saying what is happening, a key of the ten (click a name to leave that machine behind), and the 200-night tally.
 - `ten.mjs`: the table above.
 
 Every number that decides the outcome is a constant at the top of `sim.js` or in `ROSTER`: how far the tower sees, how often it hits, how long the alarm leaves, how many hits each machine can take. I made them up, and changing them changes the table.
