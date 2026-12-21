@@ -1,38 +1,61 @@
-// Ten machines and one base, on one night: the world, the plan and the dice.
-// Nothing in this file draws. main.js draws it, and node ten.mjs runs it
-// a few thousand times without a screen. The same seed gives the same night.
+// Ten machines and one base, on one night: the ground, the plan, the fighting and the dice.
+// Nothing in this file draws. main.js draws it, and node ten.mjs runs it a few thousand
+// times without a screen. The same seed gives the same night.
+//
+// The models, written out in MATH.md:
+//   aimed fire     impact ~ N(aim, sigma^2 I), sigma^2 = (theta d m)^2 + (kappa v)^2,
+//                  P(hit) = 1 - exp(-r^2 / 2 sigma^2) for a target of radius r     (Rayleigh)
+//   the plate      P(block) = Phi((w - o) / s) - Phi((-w - o) / s)                  (normal)
+//   firing         rounds in a step ~ Poisson(rate * dt)
+//   being seen     hazard lambda(d) = lambda0 exp(-(d / R)^2), P(seen in dt) = 1 - exp(-lambda dt)
 
 export const W = 1000, H = 560, DT = 0.2        // metres, metres, seconds a step
 export const X = { tree: 72, field: 84, fieldEnd: 296, river: 310, riverEnd: 350,
                    mines: 380, minesEnd: 520, wall: 800 }
 
-const SENSORS = 34, SENSOR_R = 18, SPOT = 0.6   // a heavy machine inside a ring is felt, 0.6 a second
-const FORD = 0.004                               // one wading the river is heard, 0.004 a second
+const SENSORS = 34, SENSOR_R = 18, SPOT = 0.6   // a heavy machine inside a ring is felt at 0.6 a second
+const FORD = 0.004                               // one wading the river is heard at 0.004 a second
 const MINES = 160, CRATERS = 10
-const NIGHT_SIGHT = 110, ALARM_SIGHT = 260       // how far the tower sees, before and after the alarm
-const TOWER_RATE = 6, TOWER_HIT = 0.35           // rounds a second, and the chance one hits up close
-const PATROL = 4, PATROL_DELAY = 30
-const REINFORCED = 480, DAWN = 1500              // seconds: after the alarm, and after dusk
+const REINFORCED = 600, DAWN = 1800              // seconds: after the alarm, and after dusk
 const SPACING = 6
+const LAMBDA0 = 0.5                              // how fast a watcher picks out a moving robot up close
+const KAPPA = 0.4                                // metres of aiming error for each m/s the target moves
+const PLATE = 1.4                                // half the width of the shield's plate, in metres
+const ROBOT_SIGHT = 220                          // the robots see heat
+const SPARES = 4
 
+// theta is the spread of a gun's rounds in milliradians: at d metres it scatters by theta * d / 1000.
+export const GUNS = {
+  heavy:  { range: 320, rate: 8,   theta: 4 },     // the gunner
+  rifle:  { range: 140, rate: 2,   theta: 4 },     // the walker
+  ambush: { range: 160, rate: 2.5, theta: 2.5 },   // the lurker
+  mg:     { range: 260, rate: 6,   theta: 5,  see: 60 },   // the tower
+  guard:  { range: 160, rate: 1,   theta: 6,  see: 35 },
+  drone:  { range: 70,  rate: 2,   theta: 8,  see: 50 },
+}
+
+// r is how big a target each one makes, in metres; armour is the chance a round glances off.
 export const ROSTER = [
-  { key: 'scout',    name: 'scout',     hp: 4,  speed: 2.4, weight: 1, job: 'finds a way through the sensors' },
-  { key: 'diver',    name: 'diver',     hp: 6,  speed: 1.5, weight: 2, job: 'cuts the bars under water' },
-  { key: 'sapper',   name: 'sapper',    hp: 8,  speed: 1.2, weight: 2, job: 'lifts mines' },
-  { key: 'shield',   name: 'shield',    hp: 90, speed: 1.2, weight: 4, job: 'takes the fire' },
-  { key: 'lurker',   name: 'lurker',    hp: 20, speed: 1.4, weight: 3, job: 'ambushes the patrol' },
-  { key: 'climber',  name: 'climber',   hp: 10, speed: 1.4, weight: 2, job: 'carries a launcher up the wall' },
-  { key: 'gunner',   name: 'gunner',    hp: 30, speed: 1.2, weight: 4, job: '90 seconds of ammunition' },
-  { key: 'mechanic', name: 'mechanic',  hp: 12, speed: 1.4, weight: 2, job: 'repairs the others' },
-  { key: 'walker',   name: 'walker',    hp: 25, speed: 1.5, weight: 3, job: 'stairs and doors' },
-  { key: 'hands',    name: 'small one', hp: 3,  speed: 1.6, weight: 1, job: 'no weapon' },
+  { key: 'scout',    name: 'scout',     hp: 6,  speed: 2.4, weight: 1, r: 0.3,  tool: 'feelers',  job: 'finds a way through the sensors' },
+  { key: 'diver',    name: 'diver',     hp: 9,  speed: 1.5, weight: 2, r: 0.4,  tool: 'cutter',   job: 'cuts the bars under water' },
+  { key: 'sapper',   name: 'sapper',    hp: 12, speed: 1.2, weight: 2, r: 0.4,  tool: 'detector', job: 'lifts mines' },
+  { key: 'shield',   name: 'shield',    hp: 120, speed: 1.2, weight: 4, r: 0.9,  tool: 'plate',    job: 'takes the fire' },
+  { key: 'lurker',   name: 'lurker',    hp: 35, speed: 1.4, weight: 3, r: 0.45, tool: 'gun', gun: 'ambush', job: 'ambushes the patrol' },
+  { key: 'climber',  name: 'climber',   hp: 14, speed: 1.4, weight: 2, r: 0.4,  tool: 'launcher', job: 'carries a launcher up the wall' },
+  { key: 'gunner',   name: 'gunner',    hp: 45, speed: 1.2, weight: 4, r: 0.55, tool: 'gun', gun: 'heavy', armour: 0.2, job: '90 seconds of ammunition' },
+  { key: 'mechanic', name: 'mechanic',  hp: 16, speed: 1.4, weight: 2, r: 0.4,  tool: 'kit',      job: 'swaps broken parts' },
+  { key: 'walker',   name: 'walker',    hp: 40, speed: 1.5, weight: 3, r: 0.5,  tool: 'gun', gun: 'rifle', armour: 0.15, job: 'stairs and doors' },
+  { key: 'hands',    name: 'small one', hp: 4,  speed: 1.6, weight: 1, r: 0.25, tool: 'hands',    job: 'no weapon' },
 ]
 const START = { scout: 66, diver: 60, sapper: 54, shield: 60, gunner: 54, walker: 48,
                 hands: 42, mechanic: 36, climber: 30, lurker: 24 }
+const FORWARD = new Set(['shield', 'walker', 'hands', 'mechanic'])   // who goes on to the gate
+const ROOMS = new Set(['hall', 'upper', 'control'])
 
 const hyp = Math.hypot
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 export const active = u => u.present && !u.gone && !u.down
+const alive = g => g.hp > 0
 
 function mulberry32(a) {
   return () => {
@@ -42,6 +65,34 @@ function mulberry32(a) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296
   }
 }
+
+// ---------------------------------------------------------------- the mathematics
+
+// erf by Abramowitz and Stegun 7.1.26, good to 1.5e-7; Phi is the standard normal's distribution
+function erf(x) {
+  const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + 0.3275911 * a)
+  return s * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a))
+}
+export const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2))
+
+// A round aimed at the middle of a disc of radius r lands with a circular normal scatter of
+// standard deviation sigma; its distance from the aim point is Rayleigh, so
+export const pHit = (r, sigma) => 1 - Math.exp(-r * r / (2 * sigma * sigma))
+
+// The number of rounds a gun fires in one step, a Poisson count with mean rate * dt (Knuth's method).
+export function poisson(R, mean) {
+  const L = Math.exp(-mean)
+  let k = 0, p = R()
+  while (p > L) { k++; p *= R() }
+  return k
+}
+
+// The chance that the shield's plate, of half-width w and offset o from the line of fire,
+// stops a round whose sideways scatter at the plate is s.
+export const pBlock = (o, s) => Phi((PLATE - o) / s) - Phi((-PLATE - o) / s)
+
+// How fast a watcher with sight scale R picks out a robot d metres away, per second.
+export const hazard = (d, R, inCover, moving) => LAMBDA0 * Math.exp(-((d / R) ** 2)) * (inCover ? 0.25 : 1) * (moving ? 1 : 0.4)
 
 // ---------------------------------------------------------------- the ground
 
@@ -58,25 +109,39 @@ function world(R) {
     const m = { x: X.mines + 4 + R() * (X.minesEnd - X.mines - 8), y: 8 + R() * (H - 16), state: 'live' }
     mines.push(m); (cols[m.x >> 2] ??= []).push(m)
   }
+  const tower = { kind: 'tower', name: 'tower', x: X.wall + 6, y: gy - 24, alive: true, onWall: true, r: 0.5,
+                  gun: GUNS.mg, acc: 0, fired: -99, shotAt: -99, pinned: false }
   const hold = { x: 650, y: clamp((cy + gy) / 2, 120, 440), r: 16 }
   const gun = { x: 606, y: clamp(hold.y + 74, 30, 530), r: 10 }
-  const door = { x: X.wall - 4, y: 30 }                     // the patrol comes out here
-  const lurk = { x: 0, y: 0, r: 9 }                          // on the patrol's way, out of the tower's sight
-  for (let f = 0.4; f < 0.9; f += 0.02) {
-    lurk.x = door.x + f * (hold.x - door.x); lurk.y = door.y + f * (hold.y - door.y)
-    if (hyp(lurk.x - X.wall - 6, lurk.y - gy + 24) > NIGHT_SIGHT + 25) break
-  }
+  const door = { x: X.wall - 4, y: 30 }                      // the squad and the drones come out here
+  const lurk = { x: 680, y: 70, r: 9 }                        // near where they come out, well out of the tower's sight
   const craters = [hold, gun, lurk]
   for (let n = 0; craters.length < 3 + CRATERS && n < 500; n++) {
     const c = { x: 545 + R() * 220, y: 20 + R() * (H - 40), r: 5 + R() * 6 }
     if (craters.every(d => hyp(c.x - d.x, c.y - d.y) > c.r + d.r + 8)) craters.push(c)
   }
   const trees = Array.from({ length: 70 }, () => ({ x: 4 + R() * 56, y: 6 + R() * (H - 12), r: 2 + R() * 2.5 }))
-  return { y0, cy, gy, sensors, mines, cols, craters, hold, gun, lurk, door, trees, bars: 4,
-           tower: { x: X.wall + 6, y: gy - 24, alive: true, acc: 0, suppressed: false },
+  return { y0, cy, gy, sensors, mines, cols, craters, hold, gun, lurk, door, trees, bars: 4, tower,
            climb: { x: X.wall - 5, y: gy + 125 },
+           house: { x: 830, y: gy + 36, w: 26, h: 16 },
            base: { x: 868, y: 180, w: 100, h: 150, door: { x: 868, y: 255 }, stairs: { x: 904, y: 300 },
                    inner: { x: 944, y: 250 }, console: { x: 956, y: 214 } } }
+}
+
+// Fourteen guards: two sentries walking the wall, four in the guardhouse by the gate, four in the
+// control building, and four more who come out of the north door once the alarm is up.
+function garrison(S) {
+  const w = S.w, G = []
+  const add = (kind, x, y, more) => G.push({ kind, name: kind === 'sentry' ? 'sentry' : 'guard', id: G.length + 1,
+    x, y, hp: 3, max: 3, r: 0.4, gun: GUNS.guard, acc: 0, state: 'idle', fired: -99, shotAt: -99, pinned: false,
+    moved: false, v: 0, onWall: false, room: null, ...more })
+  add('sentry', X.wall + 1, 80 + S.R() * 150, { onWall: true, dir: 1 })
+  add('sentry', X.wall + 1, 330 + S.R() * 150, { onWall: true, dir: -1 })
+  for (const [i, dy] of [-22, 22, -40, 40].entries()) add('yard', w.house.x + 5 + i * 5, w.house.y + 8, { state: 'house', post: w.gy + dy })
+  add('room', 886, 228, { room: 'hall' }); add('room', 892, 322, { room: 'hall' })
+  add('room', 952, 312, { room: 'upper' }); add('room', 958, 236, { room: 'control' })
+  for (let i = 0; i < 4; i++) add('squad', X.wall + 6, w.door.y + i * 4, { state: 'waiting' })
+  return G
 }
 
 // The scout's way between the sensors: the cheapest walk over a 4 m grid, where a cell inside
@@ -158,9 +223,10 @@ export function at(p, s) {
 export function night(seed, team = ROSTER.map(r => r.key)) {
   const R = mulberry32(seed), w = world(R)
   const units = ROSTER.map((r, i) => ({
-    ...r, id: i + 1, present: team.includes(r.key), max: r.hp, down: false, gone: false,
-    x: 0, y: w.y0, s: START[r.key], order: 'column', phase: '', timer: 0, acc: 0, moved: false, onWall: false,
-    missiles: 2, ammo: 90, patient: null }))
+    ...r, id: i + 1, present: team.includes(r.key), max: r.hp, down: false, gone: false, gun: r.gun ? GUNS[r.gun] : null,
+    x: 0, y: w.y0, s: START[r.key], order: 'column', phase: '', timer: 0, acc: 0, moved: false, v: 0, onWall: false,
+    missiles: 2, ammo: 90, spares: SPARES, patient: null, parts: { legs: 4, tool: r.key === 'shield' ? 10 : 3 }, broken: { legs: false, tool: false },
+    fired: -99, shotAt: -99, pinned: false, facing: 0, room: null, seenUntil: -99 }))
   const U = Object.fromEntries(units.map(u => [u.key, u]))
   for (const key of ['scout', 'diver', 'sapper']) { U[key].order = 'lead'; U[key].phase = 'go' }
   const a = { x: X.tree, y: w.y0 }, b = { x: X.river - 4, y: w.cy }
@@ -170,30 +236,33 @@ export function night(seed, team = ROSTER.map(r => r.key)) {
   const p = line(pts), n = pts.length, bank = p.L[way.length]
   const k = { tree: X.tree, bank, culvert: bank + 24, mines: bank + (X.mines - b.x), minesEnd: bank + (X.minesEnd - b.x),
               hold: p.L[n - 4], gate: p.L[n - 3], gateIn: p.L[n - 2], end: p.len }
-  const S = { seed, R, w, p, k, way, units, U, t: 0, log: [], fx: [], drones: [], quiet: false,
+  const S = { seed, R, w, p, k, way, units, U, t: 0, log: [], fx: [], drones: [], guards: [], quiet: false,
               alarmed: false, tAlarm: null, deadline: DAWN, pathMarked: false, culvertOpen: false, laneClear: false,
-              assault: false, tAssault: null, advance: false, gateOpen: false, holdS: 0, parked: 0,
-              inner: { phase: '', timer: 0, who: null }, over: false, won: false, why: '' }
+              assault: false, tAssault: null, advance: false, gateOpen: false, holdS: 0, parked: 0, held: 0,
+              inner: { phase: '', timer: 0, who: null }, over: false, won: false, why: '', shots: 0, hits: 0 }
+  S.guards = garrison(S)
   for (const u of units) place(S, u)
-  const n10 = units.filter(u => u.present).length
-  say(S, `${n10} at the treeline`)
+  say(S, `${units.filter(u => u.present).length} at the treeline`)
   return S
 }
 
 export function step(S) {
   if (S.over) return S
   S.t += DT
-  for (const u of S.units) { u.px = u.x; u.py = u.y }
+  const all = [...S.units, ...S.guards, ...S.drones]
+  for (const e of all) { e.px = e.x; e.py = e.y }
   plan(S)
   for (const u of S.units) if (active(u)) act(S, u)
   moveColumn(S)
   interior(S)
-  for (const u of S.units) {
-    u.moved = u.x !== u.px || u.y !== u.py
-    if (active(u) && u.moved) feel(S, u)
+  defenders(S)
+  for (const e of [...S.units, ...S.guards, ...S.drones]) {
+    e.moved = e.x !== e.px || e.y !== e.py
+    e.v = e.px === undefined ? 0 : hyp(e.x - e.px, e.y - e.py) / DT
   }
-  fight(S)
-  defend(S)
+  for (const u of S.units) if (active(u) && u.moved) feel(S, u)
+  watch(S)
+  combat(S)
   end(S)
   if (!S.quiet) S.fx = S.fx.filter(f => S.t - f.t < (f.kind === 'shot' ? 0.3 : 2))
   return S
@@ -209,6 +278,7 @@ export function run(seed, team) {
 // ---------------------------------------------------------------- the plan they share
 
 function usable(S, u) { return u.present && !u.gone && (!u.down || (active(S.U.mechanic) && u !== S.U.mechanic)) }
+const can = u => active(u) && !u.broken.tool
 
 function plan(S) {
   const U = S.U, k = S.k
@@ -231,12 +301,16 @@ function plan(S) {
     if (!up || late || (!hope && (active(U.shield) || S.t - S.tAssault > 120))) {
       S.advance = true
       say(S, up ? 'column goes for the gate, tower still up' : 'column goes for the gate')
+      for (const u of S.units) if (!FORWARD.has(u.key) && (u.order === 'column' || u.order === 'idle')) hide(S, u)
     }
   }
-  if (S.advance && !S.gateOpen && front >= k.gate - 3 && !usable(S, U.climber)) {
-    const Wk = U.walker
+  if (S.advance && !S.gateOpen && front >= k.gate - 3) {
+    const Wk = U.walker, C = U.climber
     if (active(Wk) && Wk.order === 'column') { Wk.order = 'free'; Wk.phase = 'force'; Wk.timer = 0; say(S, 'walker forcing the gate') }
-    else if (!usable(S, Wk)) return fail(S, 'nobody left to open the gate')
+    else if (!usable(S, Wk)) {
+      if (!usable(S, C)) return fail(S, 'nobody left to open the gate')
+      if (active(C) && C.order === 'park' && C.x > X.wall) { C.order = 'free'; C.phase = 'to gate' }
+    }
   }
 
   let hold = S.p.len
@@ -267,7 +341,7 @@ const JOBS = {
       if (lead(S, u, active(sc) && !S.pathMarked ? sc.s - 10 : Infinity, S.k.culvert)) {
         u.phase = 'cut'; u.timer = 6 + 4 * S.R(); say(S, 'diver at the culvert')
       }
-    } else if (u.phase === 'cut' && (u.timer -= DT) <= 0) {
+    } else if (u.phase === 'cut' && !u.broken.tool && (u.timer -= DT) <= 0) {
       if (--S.w.bars > 0) u.timer = 6 + 4 * S.R()
       else { S.culvertOpen = true; say(S, 'culvert open'); idle(u) }
     }
@@ -284,7 +358,7 @@ const JOBS = {
         else { u.mine.state = 'lifted'; say(S, 'mine lifted') }
         u.phase = 'sweep'
       }
-    } else if (u.phase === 'sweep') {
+    } else if (u.phase === 'sweep' && !u.broken.tool) {
       const m = mineNear(S, u.x - 1, u.x + 2.5, u.y, 4)
       if (m) { u.phase = 'lift'; u.mine = m; u.timer = 4 + 3 * S.R() }
       else if (lead(S, u, Infinity, k.minesEnd)) { S.laneClear = true; say(S, 'lane clear'); idle(u) }
@@ -299,11 +373,18 @@ const JOBS = {
   climber(S, u) {
     const w = S.w, T = w.tower
     switch (u.phase) {
-      case 'to wall':    // around, through a point well out of the tower's sight
+      case 'to wall':     // round through a point well out of the tower's sight, then wait there
         if (go(S, u, w.climb.x - 100, w.climb.y)) u.phase = 'along'
         break
       case 'along':
-        if (go(S, u, w.climb.x, w.climb.y)) { u.phase = 'climb'; u.timer = 20; u.onWall = true; say(S, 'climber at the wall') }
+        if (go(S, u, w.climb.x - 80, w.climb.y)) { u.phase = 'wait'; u.timer = 0; say(S, 'climber waiting for the sentries') }
+        break
+      case 'wait':        // climb when the sentries' rounds give less than a 5% chance of being seen
+        u.timer += DT
+        if (S.alarmed || u.timer > 300 || risk(S, u) < 0.05) u.phase = 'approach'
+        break
+      case 'approach':
+        if (go(S, u, w.climb.x, w.climb.y)) { u.phase = 'climb'; u.timer = 20; u.onWall = true; say(S, 'climber going up the wall') }
         break
       case 'climb':
         u.x = w.climb.x + 5 * (1 - u.timer / 20)
@@ -312,24 +393,28 @@ const JOBS = {
       case 'haul': if ((u.timer -= DT) <= 0) { u.phase = T.alive ? 'aim' : 'drop'; u.timer = T.alive ? 5 : 8 } break
       case 'reload': if ((u.timer -= DT) <= 0) { u.phase = T.alive ? 'aim' : 'drop'; u.timer = T.alive ? 5 : 8 } break
       case 'aim':
-        if ((u.timer -= DT) > 0) break
+        if (u.broken.tool || (u.timer -= DT) > 0) break
         u.missiles--
         alarm(S, 'missile fired')
         if (!S.quiet) S.fx.push({ kind: 'missile', x1: u.x, y1: u.y, x2: T.x, y2: T.y, t: S.t })
-        if (S.R() < 0.8) { T.alive = false; say(S, 'tower down') }
-        else say(S, 'missile missed')
+        // a guided missile scatters about 1 m round its aim, 2 m if the climber is under fire; the tower is 2 m across
+        if (T.alive && S.R() < pHit(2, u.pinned ? 2 : 1)) { T.alive = false; say(S, 'tower down') }
+        else if (T.alive) say(S, 'missile missed')
         if (T.alive && u.missiles > 0) { u.phase = 'reload'; u.timer = 12 } else { u.phase = 'drop'; u.timer = 8 }
         break
       case 'drop':
-        if ((u.timer -= DT) <= 0) { u.onWall = false; u.x = X.wall + 8; u.phase = 'to gate'; say(S, 'climber inside the wall') }
+        if ((u.timer -= DT) <= 0) {
+          u.onWall = false; u.x = X.wall + 8; say(S, 'climber inside the wall')
+          if (!usable(S, S.U.walker) && !S.gateOpen) u.phase = 'to gate'; else hide(S, u)
+        }
         break
       case 'to gate':
-        if (S.gateOpen) park(S, u)
+        if (S.gateOpen) hide(S, u)
         else if (go(S, u, X.wall + 8, w.gy + 6)) { u.phase = 'open'; u.timer = 10 }
         break
       case 'open':
-        if (S.gateOpen) park(S, u)
-        else if ((u.timer -= DT) <= 0) { S.gateOpen = true; say(S, 'gate opened from inside'); park(S, u) }
+        if (S.gateOpen) hide(S, u)
+        else if ((u.timer -= DT) <= 0) { S.gateOpen = true; say(S, 'gate opened from inside'); hide(S, u) }
         break
     }
   },
@@ -343,58 +428,108 @@ const JOBS = {
   },
 }
 
-// The mechanic goes to whoever is worst off, gets the fallen back up, and otherwise walks at the back.
-function mend(S, u) {
-  const wants = t => t.present && !t.gone && (t.down || t.hp < t.max * 0.8) && reach(S, u, t)
-  if (u.patient && !wants(u.patient)) u.patient = null
-  if (!u.patient) {
-    let best = null, top = 0
-    for (const t of S.units) {
-      if (t === u || !t.present || t.gone || !(t.down || t.hp < t.max * 0.5) || !reach(S, u, t)) continue
-      const d = hyp(t.x - u.x, t.y - u.y)
-      if (d > 300) continue
-      const v = (t.down ? 100 : 0) + (IMPORTANT[t.key] || 2) + 10 * (1 - t.hp / t.max) - d / 50
-      if (v > top) { top = v; best = t }
+// The chance the climber is seen if it sets off for the wall now: 1 - exp(-H), where H adds up
+// the sentries' hazards over the walk in and the 37 s on the wall, along their known rounds.
+function risk(S, u) {
+  const c = S.w.climb, walk = (c.x - u.x) / (u.speed * pace(S, u)), T = walk + 37
+  let Hz = 0
+  for (const g of S.guards) {
+    if (g.kind !== 'sentry' || !alive(g)) continue
+    let gy = g.y, dir = g.dir
+    for (let t = 0; t < T; t += 1) {
+      gy += dir * 1.2; if (gy < 50 || gy > 510) dir = -dir
+      const x = t < walk ? u.x + (c.x - u.x) * t / walk : X.wall
+      Hz += hazard(hyp(X.wall + 1 - x, gy - c.y), GUNS.guard.see, false, t < walk + 20)
     }
-    if (best) { u.patient = best; u.timer = 0; if (u.order === 'column' || u.order === 'park') u.order = 'free' }
+  }
+  return 1 - Math.exp(-Hz)
+}
+
+// The mechanic goes to whoever is worst off: it gets the fallen going, swaps broken parts from
+// its spares, patches the rest, and otherwise walks at the back.
+function mend(S, u) {
+  const need = t => t.present && !t.gone && t !== u && !t.onWall && reach(S, u, t) &&
+    (t.down || (t.broken.tool && matters(S, t)) || t.broken.legs || t.hp < t.max * 0.5)
+  if (u.broken.tool) u.patient = null
+  else {
+    if (u.patient && !(need(u.patient) || (u.patient.hp < u.patient.max * 0.8 && !u.patient.down))) u.patient = null
+    if (!u.patient) {
+      let best = null, top = 0
+      for (const t of S.units) {
+        if (!need(t)) continue
+        const d = hyp(t.x - u.x, t.y - u.y)
+        if (d > 300) continue
+        const v = (t.down ? 100 : 0) + (t.broken.tool && matters(S, t) ? 60 : 0) + (t.broken.legs ? 40 : 0)
+                + (IMPORTANT[t.key] || 2) + 10 * (1 - t.hp / t.max) - d / 50
+        if (v > top) { top = v; best = t }
+      }
+      if (best) { u.patient = best; u.timer = 0; if (u.order === 'column' || u.order === 'park') u.order = 'free' }
+    }
   }
   const t = u.patient
   if (t) {
     const tx = t.onWall ? X.wall - 4 : t.x, ty = t.y
     if (hyp(tx - u.x, ty - u.y) > 2.5) return go(S, u, tx, ty)
-    if (!t.down) return void (t.hp = Math.min(t.max, t.hp + 1.5 * DT))
-    if ((u.timer += DT) >= 25) { t.down = false; t.hp = Math.ceil(t.max * 0.3); u.timer = 0; say(S, `${t.name} repaired`) }
+    u.timer += DT
+    if (t.down) {
+      if (u.timer >= 25) { t.down = false; t.hp = Math.ceil(t.max * 0.3); u.timer = 0; say(S, `${t.name} repaired`) }
+    } else if ((t.broken.tool || t.broken.legs) && u.spares > 0) {
+      if (u.timer >= 8) {
+        const which = t.broken.tool && matters(S, t) ? 'tool' : t.broken.legs ? 'legs' : 'tool'
+        t.broken[which] = false; t.parts[which] = which === 'legs' ? 4 : t.key === 'shield' ? 10 : 3; u.spares--; u.timer = 0
+        say(S, `${t.name}'s ${which === 'legs' ? 'legs' : t.tool} replaced`)
+      }
+    } else { t.hp = Math.min(t.max, t.hp + 1.5 * DT); u.timer = 0 }
     return
   }
   if (u.order !== 'free') return u.order === 'park' ? go(S, u, u.tx, u.ty) : undefined
   let tail = Infinity
   for (const c of S.units) if (c.order === 'column' && active(c)) tail = Math.min(tail, c.s)
-  if (tail === Infinity) return park(S, u)
+  if (tail === Infinity) return hide(S, u)
   const q = at(S.p, tail - SPACING)
   if (go(S, u, q.x, q.y)) { u.order = 'column'; u.s = Math.max(0, tail - SPACING) }
 }
 const IMPORTANT = { hands: 30, walker: 15, climber: 12, shield: 10, gunner: 6 }
-const reach = (S, u, t) => t.x < 866 && ((u.x < X.wall) === (t.x < X.wall || t.onWall) || S.gateOpen)
+function matters(S, t) {
+  switch (t.key) {
+    case 'diver': return !S.culvertOpen
+    case 'sapper': return !S.laneClear
+    case 'climber': return t.missiles > 0 && S.w.tower.alive
+    case 'gunner': return t.ammo > 0
+    case 'scout': return !S.pathMarked
+    default: return true
+  }
+}
+const reach = (S, u, t) => !t.room && t.x < 866 && ((u.x < X.wall) === (t.x < X.wall || t.onWall) || S.gateOpen)
 
 function idle(u) { u.order = 'idle'; u.phase = '' }
 function rejoin(S, u) {
+  if (S.advance && !FORWARD.has(u.key)) return hide(S, u)
   let tail = Infinity
   for (const c of S.units) if (c.order === 'column' && active(c)) tail = Math.min(tail, c.s)
   if (tail === Infinity || tail > u.s) u.order = 'column'
 }
-function park(S, u) {
-  const n = S.parked++
+// Out of the way: in the big crater if outside the wall, behind the control building if inside.
+function hide(S, u) {
   u.order = 'park'; u.phase = ''
-  u.tx = 822 + (n % 3) * 9; u.ty = S.w.gy + 16 + Math.floor(n / 3) * 9
+  if (u.x < X.wall && !u.onWall) {
+    const n = S.held++, a = n * 2.4, r = 4 + (n % 3) * 3.5
+    u.tx = S.w.hold.x + Math.cos(a) * r; u.ty = S.w.hold.y + Math.sin(a) * r
+  } else if (u.key === 'shield') { u.tx = X.wall + 14; u.ty = S.w.gy }
+  else {
+    const n = S.parked++, b = S.w.base
+    u.tx = b.x + b.w + 8 + (n % 2) * 9; u.ty = b.y + 30 + Math.floor(n / 2) * 10
+  }
 }
 
 // ---------------------------------------------------------------- moving
 
 function pace(S, u) {
-  if (u.x > X.river && u.x < X.riverEnd) return u.key === 'diver' ? 1 : S.culvertOpen ? 0.6 : 0.35
-  if (u.key === 'scout' && u.order === 'lead' && u.x > X.field && u.x < X.fieldEnd) return 0.6
-  if (u.key === 'sapper' && u.phase === 'sweep') return 0.6
-  return 1
+  let f = u.broken?.legs ? 0.3 : 1
+  if (u.x > X.river && u.x < X.riverEnd) f *= u.key === 'diver' ? 1 : S.culvertOpen ? 0.6 : 0.35
+  if (u.key === 'scout' && u.order === 'lead' && u.x > X.field && u.x < X.fieldEnd) f *= 0.6
+  if (u.key === 'sapper' && u.phase === 'sweep') f *= 0.6
+  return f
 }
 function place(S, u) { const q = at(S.p, u.s); u.x = q.x; u.y = q.y }
 
@@ -411,13 +546,14 @@ function moveColumn(S) {
     const ns = Math.min(u.s + u.speed * pace(S, u) * DT, S.holdS, ahead - SPACING)
     if (ns > u.s) { u.s = ns; place(S, u) }
     ahead = u.s
-    if (S.gateOpen && u.s >= S.k.gateIn + 2 && u.key !== 'walker' && u.key !== 'hands') park(S, u)
+    if (S.gateOpen && u.s >= S.k.gateIn + 2 && u.key !== 'walker' && u.key !== 'hands') hide(S, u)
   }
 }
 
-// Straight to a point, except that the only way through the wall is the gate.
+// Straight to a point, except that the only way through the wall is the gate, and the way round
+// the control building is round its south side.
 function go(S, u, tx, ty) {
-  const gy = S.w.gy, inside = u.x > X.wall, there = tx > X.wall
+  const gy = S.w.gy, b = S.w.base, inside = u.x > X.wall, there = tx > X.wall
   let fx = tx, fy = ty, final = true
   if (inside !== there && !u.onWall) {
     if (!S.gateOpen) return false
@@ -425,11 +561,22 @@ function go(S, u, tx, ty) {
     if (Math.abs(u.y - gy) > 0.5 || Math.abs(u.x - nx) > 0.5) { fx = nx; fy = gy }
     else { fx = inside ? X.wall - 6 : X.wall + 8; fy = gy }
     final = false
-  }
+  } else if (inside && crosses(b, u, { x: tx, y: ty })) { fx = b.x - 6; fy = b.y + b.h + 8; if (hyp(fx - u.x, fy - u.y) < 1) fx = b.x + b.w + 6; final = false }
   const d = hyp(fx - u.x, fy - u.y), v = u.speed * pace(S, u) * DT
   if (d <= v) { u.x = fx; u.y = fy; return final }
   u.x += (fx - u.x) / d * v; u.y += (fy - u.y) / d * v
   return false
+}
+// does the segment from a to b pass through rectangle r (Liang and Barsky)
+function crosses(r, a, b) {
+  let t0 = 0, t1 = 1
+  const dx = b.x - a.x, dy = b.y - a.y
+  for (const [p, q] of [[-dx, a.x - r.x], [dx, r.x + r.w - a.x], [-dy, a.y - r.y], [dy, r.y + r.h - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue }
+    const t = q / p
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t } else { if (t < t0) return false; if (t < t1) t1 = t }
+  }
+  return t0 < t1
 }
 
 // ---------------------------------------------------------------- what the ground does to them
@@ -437,12 +584,12 @@ function go(S, u, tx, ty) {
 function feel(S, u) {
   if (u.weight < 2) return
   if (!S.alarmed && u.x > X.field - SENSOR_R && u.x < X.fieldEnd + SENSOR_R) {
-    for (const s of S.w.sensors) if (hyp(u.x - s.x, u.y - s.y) < s.r && S.R() < SPOT * DT) {
+    for (const s of S.w.sensors) if (hyp(u.x - s.x, u.y - s.y) < s.r && S.R() < 1 - Math.exp(-SPOT * DT)) {
       s.tripped = s.known = true
       return alarm(S, `sensor tripped by the ${u.name}`)
     }
   }
-  if (!S.alarmed && !S.culvertOpen && u.key !== 'diver' && u.x > X.river && u.x < X.riverEnd && S.R() < FORD * DT) {
+  if (!S.alarmed && !S.culvertOpen && u.key !== 'diver' && u.x > X.river && u.x < X.riverEnd && S.R() < 1 - Math.exp(-FORD * DT)) {
     alarm(S, `${u.name} heard in the river`)
   }
   if (u.x > X.mines - 3 && u.x < X.minesEnd + 3) {
@@ -463,10 +610,11 @@ function blast(S, m) {
   m.state = 'blown'
   if (!S.quiet) S.fx.push({ kind: 'blast', x1: m.x, y1: m.y, t: S.t })
   const near = S.units.filter(u => u.present && !u.gone && hyp(u.x - m.x, u.y - m.y) < 9)
-  alarm(S, near.length ? `mine under the ${near.sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0].name}` : 'mine went off')
+  near.sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))
+  alarm(S, near.length ? `mine under the ${near[0].name}` : 'mine went off')
   for (const u of near) {
     if (hyp(u.x - m.x, u.y - m.y) < 3) { u.gone = true; u.hp = 0; say(S, `${u.name} destroyed`) }
-    else hurt(S, u, 8)
+    else for (let i = 0; i < 8; i++) wound(S, u)
   }
 }
 function alarm(S, why) {
@@ -479,99 +627,236 @@ function hurt(S, u, n) {
   u.hp -= n
   if (u.hp <= 0) { u.hp = 0; u.down = true; say(S, `${u.name} down`) }
 }
-const cover = (S, u) => !u.moved && S.w.craters.some(c => hyp(u.x - c.x, u.y - c.y) < c.r + 3)
-const outside = u => active(u) && (u.x < X.wall - 1 || u.onWall)
+// A hit lands on the body, the legs or the tool, about 62, 23 and 15 times in a hundred.
+function wound(S, u) {
+  if (!active(u)) return
+  const r = S.R()
+  if (r < 0.62) return hurt(S, u, 1)
+  const which = r < 0.85 ? 'legs' : 'tool'
+  if (u.broken[which]) return hurt(S, u, 1)
+  if (--u.parts[which] <= 0) { u.broken[which] = true; say(S, `${u.name}'s ${which === 'legs' ? 'legs' : u.tool} broken`) }
+}
 
-// ---------------------------------------------------------------- the defence
+// ---------------------------------------------------------------- who can see whom
 
-function defend(S) {
-  const T = S.w.tower
-  if (T.alive) {
-    const sight = S.alarmed ? ALARM_SIGHT : NIGHT_SIGHT
-    let best = null, bd = sight
-    for (const u of S.units) if (outside(u)) { const d = hyp(u.x - T.x, u.y - T.y); if (d < bd) { bd = d; best = u } }
-    if (best && !S.alarmed) alarm(S, `tower sees the ${best.name}`)
-    if (best) {
-      for (T.acc += TOWER_RATE * DT; T.acc >= 1; T.acc--) towerShot(S, T, best, bd)
-    } else T.acc = 0
+function zone(S, e) {
+  if (e.onWall) return 'wall'
+  if (e.room) return e.room
+  return e.x < X.wall ? 'out' : 'yard'
+}
+// Rounds and eyes go through nothing solid: not the wall except at the open gate, not the
+// control building, and inside the building only within one room.
+export function los(S, a, b) {
+  const za = zone(S, a), zb = zone(S, b)
+  if (ROOMS.has(za) || ROOMS.has(zb)) return za === zb
+  if (za !== 'out' && zb !== 'out') return !crosses(S.w.base, a, b)
+  if (za === 'out' && zb === 'out') return true
+  if (za === 'wall' || zb === 'wall') return true
+  if (!S.gateOpen) return false
+  const t = (X.wall - a.x) / (b.x - a.x), y = a.y + (b.y - a.y) * t
+  return Math.abs(y - S.w.gy) < 7 && !crosses(S.w.base, a, b)
+}
+function inCrater(S, e) { return !e.moved && S.w.craters.some(c => hyp(e.x - c.x, e.y - c.y) < c.r + 3) }
+// how much of a target shows: all of it standing, a quarter down in a crater, a third behind the parapet
+function exposed(S, e) {
+  if (e.onWall && e.kind) return 0.35
+  if (inCrater(S, e)) return 0.25
+  if (e.kind && e.pinned) return 0.6
+  return 1
+}
+
+// Before the alarm the robots are only seen by chance. Each watcher picks a robot out at the
+// hazard rate lambda(d), so over a step it is seen with probability 1 - exp(-lambda dt).
+function watch(S) {
+  if (S.alarmed) return lit(S)
+  const eyes = S.guards.filter(g => alive(g) && (g.kind === 'sentry' || g.kind === 'room'))
+  if (S.w.tower.alive) eyes.push(S.w.tower)
+  for (const e of eyes) {
+    const R = e.gun.see
+    for (const u of S.units) {
+      if (!active(u)) continue
+      const d = hyp(u.x - e.x, u.y - e.y)
+      if (d > 3.5 * R || !los(S, e, u)) continue
+      if (e.kind === 'room' || S.R() < 1 - Math.exp(-hazard(d, R, inCrater(S, u), u.moved) * DT)) {
+        u.seenUntil = S.t + 8
+        return alarm(S, `${e.name} sees the ${u.name}`)
+      }
+    }
   }
-  if (S.alarmed && !S.drones.length && S.t >= S.tAlarm + PATROL_DELAY) {
-    for (let i = 0; i < PATROL; i++) S.drones.push({ x: S.w.door.x - 2, y: S.w.door.y + i * 5, hp: 6, acc: 0 })
-    say(S, 'patrol out, four drones')
+}
+
+// After the alarm the base fires flares, and every watcher's sight scale R grows to 0.4 of its gun's
+// range. A robot is picked out by the same hazard, and once one watcher has it the others are told,
+// for 8 seconds; a robot that fires gives itself away for 3.
+function lit(S) {
+  const eyes = S.guards.filter(g => alive(g) && g.state !== 'house' && g.state !== 'waiting')
+  if (S.w.tower.alive) eyes.push(S.w.tower)
+  eyes.push(...S.drones.filter(alive))
+  for (const u of S.units) {
+    if (!active(u) || u.seenUntil > S.t + 4) continue
+    const still = inCrater(S, u)
+    for (const e of eyes) {
+      const R = 0.4 * e.gun.range, d = hyp(u.x - e.x, u.y - e.y)
+      if (d > 3.5 * R || !los(S, e, u)) continue
+      if (S.R() < 1 - Math.exp(-hazard(d, R, still, u.moved) * DT)) { u.seenUntil = S.t + 8; break }
+    }
   }
-  for (const d of S.drones) if (d.hp > 0) drone(S, d)
 }
-function towerShot(S, T, u, d) {
-  const sh = S.U.shield
-  if (sh !== u && active(sh) && between(T, sh, u) && S.R() < 0.85) return shot(S, T, sh, true)
-  const p = TOWER_HIT * Math.max(0.15, 1 - d / 420) * (T.suppressed ? 0.3 : 1) * (cover(S, u) ? 0.25 : 1)
-  shot(S, T, u, S.R() < p)
+
+// ---------------------------------------------------------------- the defence moving
+
+function defenders(S) {
+  const w = S.w
+  for (const g of S.guards) {
+    if (!alive(g)) continue
+    if (g.kind === 'sentry' && !S.alarmed) { g.y += g.dir * 1.2 * DT; if (g.y < 50 || g.y > 510) g.dir = -g.dir }
+    else if (g.kind === 'yard') {
+      if (g.state === 'house' && S.alarmed && S.t > S.tAlarm + 5) g.state = 'going'
+      if (g.state === 'going' && step2(g, X.wall + 6, g.post, 2)) { g.state = 'post'; g.onWall = true; g.x = X.wall + 1 }
+    } else if (g.kind === 'room' && g.room === 'control' && S.alarmed && !S.inner.phase) { g.room = 'hall'; g.x = 898; g.y = 262 }
+    else if (g.kind === 'squad') {
+      if (g.state === 'waiting' && S.alarmed && S.t > S.tAlarm + 45) {
+        g.state = 'out'; g.x = X.wall - 6
+        if (g.id === S.guards.find(h => h.kind === 'squad').id) say(S, 'four guards out of the north door')
+      }
+      if (g.state === 'out') squad(S, g)
+    }
+  }
+  if (S.alarmed && !S.drones.length && S.t >= S.tAlarm + 30) {
+    for (let i = 0; i < 4; i++) S.drones.push({ kind: 'drone', name: 'drone', x: w.door.x - 2, y: w.door.y + i * 5, hp: 6, max: 6,
+      r: 0.3, gun: GUNS.drone, acc: 0, fired: -99, shotAt: -99, pinned: false, moved: false, v: 0 })
+    say(S, 'four drones out')
+  }
+  for (const d of S.drones) {
+    if (!alive(d)) continue
+    const t = nearestRobot(S, d, false)
+    if (t && t.d > 45) { d.x += (t.u.x - d.x) / t.d * 2.2 * DT; d.y += (t.u.y - d.y) / t.d * 2.2 * DT }
+  }
 }
-function between(T, s, u) {   // is s standing in the line of fire from T to u?
-  const dx = u.x - T.x, dy = u.y - T.y, L = hyp(dx, dy), f = ((s.x - T.x) * dx + (s.y - T.y) * dy) / (L * L)
-  return f > 0 && f * L < L - 2 && hyp(T.x + f * dx - s.x, T.y + f * dy - s.y) < 5
+function step2(g, x, y, v) {
+  const d = hyp(x - g.x, y - g.y)
+  if (d <= v * DT) { g.x = x; g.y = y; return true }
+  g.x += (x - g.x) / d * v * DT; g.y += (y - g.y) / d * v * DT
+  return false
 }
-function shot(S, from, u, hit) {
-  if (!S.quiet) S.fx.push({ kind: 'shot', x1: from.x, y1: from.y, x2: u.x, y2: u.y, hit, t: S.t })
-  if (hit) hurt(S, u, 1)
+// The squad goes for the nearest robot it knows of, and gets into a crater when it is fired on.
+function squad(S, g) {
+  if (g.pinned && !inCrater(S, g)) {
+    let c = null, cd = 30
+    for (const k of S.w.craters) { const d = hyp(k.x - g.x, k.y - g.y) - k.r; if (d < cd) { cd = d; c = k } }
+    if (c) return void step2(g, c.x + (g.id % 3 - 1) * 3, c.y + (g.id % 2) * 3, 1.8)
+  }
+  const t = nearestRobot(S, g, false)
+  if (t && (t.d > 110 || !los(S, g, t.u))) step2(g, t.u.x, t.u.y, 1.5)
 }
-function drone(S, d) {
+function nearestRobot(S, e, sight) {
   let best = null, bd = Infinity
-  for (const u of S.units) if (outside(u) && !u.onWall) { const dd = hyp(u.x - d.x, u.y - d.y); if (dd < bd) { bd = dd; best = u } }
-  if (!best) return
-  if (bd > 45) { d.x += (best.x - d.x) / bd * 2.2 * DT; d.y += (best.y - d.y) / bd * 2.2 * DT }
-  if (bd < 70) for (d.acc += 2 * DT; d.acc >= 1; d.acc--) shot(S, d, best, S.R() < 0.3 * (cover(S, best) ? 0.25 : 1))
+  for (const u of S.units) {
+    if (!active(u) || zone(S, u) !== 'out') continue
+    const d = hyp(u.x - e.x, u.y - e.y)
+    if (d < bd && (!sight || los(S, e, u))) { bd = d; best = u }
+  }
+  return best && { u: best, d: bd }
 }
 
-// ---------------------------------------------------------------- the team's own guns
+// ---------------------------------------------------------------- the fighting
 
-function fight(S) {
-  const T = S.w.tower, U = S.U, live = S.drones.filter(d => d.hp > 0)
-  T.suppressed = false
-  const L = U.lurker, G = U.gunner, Wk = U.walker
-  if (active(L) && L.x < X.wall) {
-    const d = nearest(L, live, 100)
-    if (d) {
-      L.first ??= S.t
-      const p = L.phase === 'post' && S.t - L.first < 6 ? 0.6 : 0.35
-      for (L.acc += 3 * DT; L.acc >= 1; L.acc--) hitDrone(S, L, d, p)
+function combat(S) {
+  const T = S.w.tower, robots = S.units.filter(active)
+  const foes = [...S.guards.filter(g => alive(g) && g.state !== 'house' && g.state !== 'waiting'), ...S.drones.filter(alive)]
+  for (const e of [...robots, ...foes, T]) if (S.t - e.shotAt > 1.5) e.pinned = false
+  const sh = S.U.shield
+  if (active(sh)) {   // the shield turns its plate to the nearest gun it can see
+    let best = T.alive ? T : null, bd = T.alive ? hyp(T.x - sh.x, T.y - sh.y) : Infinity
+    for (const f of foes) { const d = hyp(f.x - sh.x, f.y - sh.y); if (d < bd && los(S, sh, f)) { bd = d; best = f } }
+    if (best) sh.facing = Math.atan2(best.y - sh.y, best.x - sh.x)
+  }
+  if (!S.alarmed) return
+  for (const u of robots) if (u.gun && !u.broken.tool) robotFire(S, u, foes)
+  if (T.alive) fireAtNearest(S, T, robots, u => zone(S, u) === 'out' || u.onWall)
+  for (const g of foes) fireAtNearest(S, g, robots, g.kind === 'drone' ? u => zone(S, u) === 'out' : () => true)
+}
+function fireAtNearest(S, a, robots, ok) {
+  let t = null, td = a.gun.range
+  for (const u of robots) {
+    if (!ok(u) || !(u.seenUntil > S.t)) continue
+    const d = hyp(u.x - a.x, u.y - a.y)
+    if (d < td && los(S, a, u)) { td = d; t = u }
+  }
+  if (!t) return
+  for (let n = poisson(S.R, a.gun.rate * DT); n > 0; n--) shot(S, a, t, 1)
+}
+function robotFire(S, u, foes) {
+  const gun = u.gun, T = S.w.tower
+  if (u.key === 'gunner' && u.ammo <= 0) return
+  let t = null, top = -Infinity
+  for (const f of foes) {
+    if (u.key === 'lurker' && f.kind !== 'squad' && f.kind !== 'drone') continue
+    const d = hyp(f.x - u.x, f.y - u.y)
+    if (d > gun.range || (d > ROBOT_SIGHT && S.t - f.fired > 2) || !los(S, u, f)) continue
+    const v = (S.t - f.fired < 2 ? 100 : 0) - d
+    if (v > top) { top = v; t = f }
+  }
+  // the gunner keeps the tower's head down while it stands, unless something is shooting at it up close
+  if (u.key === 'gunner' && u.phase === 'post' && T.alive && hyp(u.x - T.x, u.y - T.y) < gun.range && !(t && hyp(t.x - u.x, t.y - u.y) < 60)) {
+    if (!u.firing) { u.firing = true; say(S, 'gunner firing on the tower') }
+    u.ammo -= DT; u.fired = S.t; u.seenUntil = Math.max(u.seenUntil, S.t + 3); T.pinned = true; T.shotAt = S.t
+    if (!S.quiet) S.fx.push({ kind: 'shot', x1: u.x, y1: u.y, x2: T.x, y2: T.y, hit: false, t: S.t })
+    // now and then a round goes in through the tower's 3 cm slit
+    const n = poisson(S.R, gun.rate * DT), p = pHit(0.03, gun.theta / 1000 * hyp(u.x - T.x, u.y - T.y))
+    for (let i = 0; i < n; i++) if (S.R() < p) { T.alive = false; say(S, 'tower down (gunner)'); break }
+    if (u.ammo <= 0) say(S, 'gunner out of ammunition')
+    return
+  }
+  if (!t) return
+  if (u.key === 'gunner') { u.ammo -= DT; if (u.ammo <= 0) say(S, 'gunner out of ammunition') }
+  const ambush = u.key === 'lurker' && u.phase === 'post' && S.t - (u.first ??= S.t) < 6
+  for (let n = poisson(S.R, gun.rate * DT); n > 0; n--) shot(S, u, t, ambush ? 0.6 : 1)
+}
+
+// One round from a at t. Its scatter at range d is theta * d (doubled if a is pinned down), and
+// the target's own movement adds kappa * v; the shield's plate may be in the way first.
+function shot(S, a, t, spread) {
+  a.fired = S.t; S.shots++
+  if (a.key) a.seenUntil = Math.max(a.seenUntil, S.t + 3)
+  const m = (a.pinned ? 2 : 1) * spread, th = a.gun.theta / 1000 * m
+  const sh = S.U.shield
+  if (t.key && t !== sh && active(sh) && los(S, a, sh)) {
+    const dx = t.x - a.x, dy = t.y - a.y, L = hyp(dx, dy), along = ((sh.x - a.x) * dx + (sh.y - a.y) * dy) / L
+    if (along > 1 && along < L - 1.5) {
+      const off = ((sh.x - a.x) * dy - (sh.y - a.y) * dx) / L
+      if (S.R() < pBlock(off, Math.max(0.05, th * along))) return strike(S, a, sh, true)
     }
   }
-  if (active(G) && G.ammo > 0 && G.x < X.wall) {
-    const d = nearest(G, live, 110)
-    if (d) {
-      G.ammo -= DT
-      for (G.acc += 4 * DT; G.acc >= 1; G.acc--) hitDrone(S, G, d, 0.3)
-    } else if (G.phase === 'post' && T.alive && S.alarmed && hyp(G.x - T.x, G.y - T.y) < 320) {
-      if (!G.firing) { G.firing = true; say(S, 'gunner firing on the tower') }
-      G.ammo -= DT
-      T.suppressed = true
-      if (!S.quiet) S.fx.push({ kind: 'shot', x1: G.x, y1: G.y, x2: T.x, y2: T.y, hit: false, t: S.t })
-      if (S.R() < 0.006 * DT) { T.alive = false; say(S, 'tower down (gunner)') }
-    }
-    if (G.ammo <= 0) say(S, 'gunner out of ammunition')
-  }
-  if (active(Wk) && Wk.x < X.wall) {
-    const d = nearest(Wk, live, 60)
-    if (d) for (Wk.acc += 1.5 * DT; Wk.acc >= 1; Wk.acc--) hitDrone(S, Wk, d, 0.3)
-  }
+  const d = hyp(t.x - a.x, t.y - a.y), sigma = hyp(th * d, KAPPA * (t.v || 0))
+  const hit = S.R() < pHit(t.r * Math.sqrt(exposed(S, t)), sigma)
+  t.shotAt = S.t; t.pinned = true
+  if (!S.quiet) S.fx.push({ kind: 'shot', x1: a.x, y1: a.y, x2: t.x, y2: t.y, hit, t: S.t })
+  if (hit) strike(S, a, t, false)
 }
-function nearest(u, list, range) {
-  let best = null, bd = range
-  for (const d of list) { const dd = hyp(d.x - u.x, d.y - u.y); if (dd < bd) { bd = dd; best = d } }
-  return best
-}
-function hitDrone(S, u, d, p) {
-  const hit = S.R() < p
-  if (!S.quiet) S.fx.push({ kind: 'shot', x1: u.x, y1: u.y, x2: d.x, y2: d.y, hit, t: S.t })
-  if (hit && --d.hp === 0) say(S, `drone down (${u.name})`)
+function strike(S, a, t, plate) {
+  S.hits++
+  t.shotAt = S.t; t.pinned = true
+  if (plate && !S.quiet) S.fx.push({ kind: 'shot', x1: a.x, y1: a.y, x2: t.x, y2: t.y, hit: true, t: S.t })
+  if (!t.key) {
+    if (--t.hp === 0) say(S, `${t.name} down (${a.name})`)
+    return
+  }
+  // the shield's plate turns four rounds in five that strike it within 75 degrees of square on
+  if (t.key === 'shield' && !t.broken.tool) {
+    const ang = Math.atan2(a.y - t.y, a.x - t.x), off = Math.abs(((ang - t.facing) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI)
+    if (off < 1.31 && S.R() < 0.8) return
+  }
+  if (t.armour && S.R() < t.armour) return
+  wound(S, t)
 }
 
-// ---------------------------------------------------------------- inside: stairs, doors, a console
+// ---------------------------------------------------------------- inside: doors, rooms, stairs, a console
 
 function interior(S) {
   if (S.over) return
   const I = S.inner, U = S.U, Hd = U.hands, Wk = U.walker, C = U.climber, b = S.w.base, end = S.p.len
+  const clear = room => !S.guards.some(g => alive(g) && g.room === room)
   if (!I.phase) {
     let front = -1
     for (const u of S.units) if (u.order === 'column' && active(u)) front = Math.max(front, u.s)
@@ -590,16 +875,48 @@ function interior(S) {
     }
     return
   }
-  const who = I.who, ride = () => { Hd.x = who.x + 3; Hd.y = who.y + 2 }
-  const via = (pts, f) => { const q = at(line(pts), f * line(pts).len); who.x = q.x; who.y = q.y }
+  const who = I.who
+  if (!active(who) || !active(Hd)) {
+    if (who.room || Hd.room) return fail(S, `${!active(Hd) ? 'small one' : who.name} down inside the building`)
+    return
+  }
+  const put = (x, y, room) => { who.x = x; who.y = y; who.room = room; Hd.x = x - 3; Hd.y = y + 3; Hd.room = room }
+  const via = (pts, f) => at(line(pts), f * line(pts).len)
   switch (I.phase) {
-    case 'door': who.x = b.door.x; who.y = b.door.y; ride(); if ((I.timer -= DT) <= 0) { I.phase = 'stairs'; I.timer = 15; say(S, 'up the stairs') } break
-    case 'stairs': via([b.door, b.stairs, b.inner], 1 - I.timer / 15); ride(); if ((I.timer -= DT) <= 0) { I.phase = 'door2'; I.timer = 8 } break
-    case 'door2': if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'small one at the console') } break
-    case 'fetch': if (go(S, who, b.door.x - 3, b.door.y)) { I.phase = 'outside'; I.timer = 45 } break
-    case 'outside': via([b.door, { x: b.x + 2, y: b.y - 4 }, { x: b.console.x, y: b.y - 4 }], 1 - I.timer / 45); ride(); if ((I.timer -= DT) <= 0) { I.phase = 'console'; I.timer = 30; say(S, 'small one in through a window') } break
+    case 'door':
+      put(b.door.x - 2, b.door.y, null)
+      if (!who.broken.legs && (I.timer -= DT) <= 0) { I.phase = 'hall'; put(b.door.x + 8, b.door.y, 'hall'); say(S, 'walker in the hall') }
+      break
+    case 'hall':
+      if (clear('hall')) { I.phase = 'stairs'; I.timer = 15; say(S, 'hall clear, up the stairs') }
+      break
+    case 'stairs': {
+      const q = via([{ x: b.door.x + 8, y: b.door.y }, b.stairs, { x: 936, y: 300 }], 1 - I.timer / 15)
+      put(q.x, q.y, I.timer > 7 ? 'hall' : 'upper')
+      if ((I.timer -= DT) <= 0) { I.phase = 'upper'; put(936, 300, 'upper') }
+      break
+    }
+    case 'upper':
+      if (clear('upper')) { I.phase = 'door2'; I.timer = 8 }
+      break
+    case 'door2':
+      if ((I.timer -= DT) <= 0) { I.phase = 'control'; put(b.inner.x, b.inner.y - 6, 'control'); say(S, 'walker in the control room') }
+      break
+    case 'fetch':
+      if (go(S, who, b.door.x - 3, b.door.y)) { I.phase = 'outside'; I.timer = 45 }
+      break
+    case 'outside': {
+      const q = via([b.door, { x: b.x + 2, y: b.y - 4 }, { x: b.console.x, y: b.y - 4 }], 1 - I.timer / 45)
+      put(q.x, q.y, null)
+      if ((I.timer -= DT) <= 0) { I.phase = 'control'; put(b.console.x - 4, b.console.y + 8, 'control'); say(S, 'small one in through a window') }
+      break
+    }
+    case 'control':
+      if (clear('control')) { I.phase = 'console'; I.timer = 30; say(S, 'small one at the console') }
+      break
     case 'console':
       Hd.x = b.console.x; Hd.y = b.console.y
+      if (Hd.broken.tool) return fail(S, 'small one\u2019s hands broken')
       if ((I.timer -= DT) <= 0) { S.over = S.won = true; say(S, 'base shut down') }
       break
   }
@@ -617,3 +934,41 @@ function end(S) {
 }
 function fail(S, why) { if (!S.over) { S.over = true; S.won = false; S.why = why; say(S, why) } }
 function say(S, text) { S.log.push({ t: S.t, text }) }
+
+// ---------------------------------------------------------------- a firefight on its own
+
+// a against b, d metres apart on open ground, everyone standing and firing at once at a live
+// enemy picked at random, with the same pHit and the same Poisson rounds as the night. This is
+// what Lanchester's square law assumes, so ten.mjs can set the two side by side. A side is
+// { n, hp, r, gun }: how many, hits each can take, how big a target, which gun.
+export function firefight(seed, A, B, d) {
+  const R = mulberry32(seed)
+  const hp = [Array(A.n).fill(A.hp), Array(B.n).fill(B.hp)], side = [A, B]
+  let t = 0
+  const live = k => hp[k].reduce((n, h) => n + (h > 0), 0)
+  while (live(0) && live(1) && t < 3600) {
+    t += DT
+    const hits = [[], []]
+    for (const k of [0, 1]) {
+      const o = side[k], e = side[1 - k], p = pHit(e.r, o.gun.theta / 1000 * d)
+      const targets = hp[1 - k].map((h, i) => h > 0 ? i : -1).filter(i => i >= 0)
+      for (const h of hp[k]) if (h > 0) for (let n = poisson(R, o.gun.rate * DT); n > 0; n--) {
+        if (R() < p) hits[1 - k].push(targets[Math.floor(R() * targets.length)])
+      }
+    }
+    for (const k of [0, 1]) for (const i of hits[k]) hp[k][i]--
+  }
+  const strength = k => hp[k].reduce((n, h) => n + Math.max(0, h), 0) / side[k].hp
+  return { a: live(0), b: live(1), sa: strength(0), sb: strength(1), t }
+}
+
+// What Lanchester's square law predicts for the same fight: with alpha = rate * p / hp the rate
+// one of a's kills b, and beta the same for b, the side with the larger alpha A^2 or beta B^2
+// wins, with sqrt(A^2 - (beta / alpha) B^2) left, after artanh(...) / sqrt(alpha beta) seconds.
+export function lanchester(A, B, d) {
+  const al = A.gun.rate * pHit(B.r, A.gun.theta / 1000 * d) / B.hp
+  const be = B.gun.rate * pHit(A.r, B.gun.theta / 1000 * d) / A.hp
+  const g = Math.sqrt(al * be), fa = al * A.n * A.n, fb = be * B.n * B.n
+  if (fa >= fb) return { a: Math.sqrt(A.n * A.n - be / al * B.n * B.n), b: 0, t: Math.atanh(B.n * Math.sqrt(be / al) / A.n) / g, alpha: al, beta: be }
+  return { a: 0, b: Math.sqrt(B.n * B.n - al / be * A.n * A.n), t: Math.atanh(A.n * Math.sqrt(al / be) / B.n) / g, alpha: al, beta: be }
+}

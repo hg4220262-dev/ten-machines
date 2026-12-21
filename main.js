@@ -68,7 +68,8 @@ function start(root) {
     if (u.gone) return ' (destroyed)'
     if (u.down) return ' (down)'
     if (u.key === 'hands' && S.inner.phase === 'console') return ' (at the console)'
-    return ''
+    const broken = [u.broken.tool && u.tool, u.broken.legs && 'legs'].filter(Boolean)
+    return broken.length ? ` (${broken.join(' and ')} broken)` : ''
   }
 
   function fit() {

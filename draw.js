@@ -206,6 +206,11 @@ function land(ctx, S, P, u) {
   P.ink(0.8, 0.7, 12)
   for (let x = c.x - 6, i = 0; x < c.x + 7; x += 2, i++) P.line(x, c.y - 7, x + 3, c.y - 12, 0.2, 160 + i)
 
+  // the guardhouse by the gate
+  const hs = w.house
+  P.ink(1, 1.1, 170)
+  P.path([{ x: hs.x, y: hs.y }, { x: hs.x + hs.w, y: hs.y }, { x: hs.x + hs.w, y: hs.y + hs.h }, { x: hs.x, y: hs.y + hs.h }, { x: hs.x, y: hs.y }], 0.4, 171)
+
   // lettering, as on a survey
   const y = H - 14 * u, big = 13, small = 11.5
   P.text('treeline', 32, y, small, { halo: true })
@@ -217,6 +222,7 @@ function land(ctx, S, P, u) {
   P.text('control building', b.x + b.w / 2, b.y + b.h + 12, small)
   P.text('tower', w.tower.x + 16, w.tower.y - 9, small)
   P.text('stairs', sx + 18, sy + 22, 10.5)
+  P.text('guardhouse', hs.x + hs.w / 2, hs.y + hs.h + 9, 10.5)
   P.text('console', c.x - 22, c.y - 9, 10.5)
 }
 
@@ -290,6 +296,14 @@ function night(ctx, S, P, u, focus) {
       ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(f.x2, f.y2); ctx.stroke()
     } else if (f.kind === 'missile') { P.ink(1 - age / 2, 1.6, 16); P.line(f.x1, f.y1, f.x2, f.y2, 0.5, 320) }
     else if (f.kind === 'blast') burst(P, f.x1, f.y1, 5 + 8 * age, 1 - age / 2)
+  }
+
+  // the guards: small open squares, faint while still indoors, crossed out once down
+  for (const g of S.guards) {
+    const r = 2.6 * u, hidden = g.state === 'house' || g.state === 'waiting'
+    if (g.hp <= 0) { P.ink(0.45, 0.9, g.id); P.cross(g.x, g.y, r * 0.8, 500 + g.id); continue }
+    P.ink(hidden ? 0.35 : 1, 1.1, g.id)
+    P.path([{ x: g.x - r, y: g.y - r }, { x: g.x + r, y: g.y - r }, { x: g.x + r, y: g.y + r }, { x: g.x - r, y: g.y + r }, { x: g.x - r, y: g.y - r }], 0, 510)
   }
 
   // the patrol

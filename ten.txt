@@ -1,30 +1,40 @@
 Nights won out of 200, the same 200 nights for every team.
 
-all ten                 178  89%
-without the scout        20  10%
-without the diver        16   8%
-without the sapper       45  23%
-without the shield      150  75%
-without the lurker       64  32%
-without the climber      65  33%
-without the gunner      162  81%
-without the mechanic    172  86%
-without the walker      172  86%
+all ten                 130  65%
+without the scout        12   6%
+without the diver        11   6%
+without the sapper       25  13%
+without the shield      116  58%
+without the lurker       49  25%
+without the climber      43  22%
+without the gunner       94  47%
+without the mechanic    129  65%
+without the walker       60  30%
 without the small one     0   0%
 
 Without two of them. The small one is needed every time, so it is left out of this.
 
              scout    diver   sapper   shield   lurker  climber   gunner mechanic   walker
-scout           20        3        8       17        5        6       16       19       18
-diver                    16       11       16       10        5       15       17       19
-sapper                            45       37       13        5       43       45       45
-shield                                    150      115       61      133      145      146
-lurker                                              64       41       61       59       75
-climber                                                      65        0       61        0
-gunner                                                               162      156      158
-mechanic                                                                      172      165
-walker                                                                                 172
+scout           12        2        6       13        3        7       11       12        4
+diver                    11        8       12        7        5       10       13        7
+sapper                            25       32        9       10       28       29       20
+shield                                    116       70       28       27      113       71
+lurker                                              49       16       32       33       39
+climber                                                      43        0       11        0
+gunner                                                                94       85        0
+mechanic                                                                      129       70
+walker                                                                                  60
 
 (On the diagonal, one left out; elsewhere, the two in that row and column.)
 
 Any one of them alone: 0 of 2000.
+
+Firefights on open ground, one hit kills, against Lanchester's square law.
+Survivors on each side, and how long it took; P is how often the first side won.
+
+fight                                 simulated         Lanchester    P
+60 guards v 40 guards, 100 m   42.5  0.0  4.6 s    44.7  0.0  4.0 s   1.00
+50 guards v 45 guards, 100 m   18.7  2.6  8.1 s    21.8  0.0  7.4 s   0.83
+30 rifles v 50 guards, 100 m    4.8  9.5  3.9 s     0.0  9.3  4.9 s   0.46
+20 rifles v 50 guards, 100 m    0.0 34.4  2.1 s     0.0 37.8  1.6 s   0.00
+15 ambushers v 40 guards, 150 m  6.0  3.1  4.3 s     7.2  0.0  3.8 s   0.78
