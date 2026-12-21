@@ -15,6 +15,8 @@ function start(root) {
   const tryIt = el('button', null, 'Run 200 nights with this team'), tally = el('span', 'result')
   const key = el('ol', 'key'), rows = {}
   let seed = 1, S, playing = false, focus = 0, dirty = true, carry = 0, last = 0, size = 0, ticket = 0
+  let seen = false, held = false     // in view; paused by hand
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   for (const [i, r] of ROSTER.entries()) {
     const b = el('button', null, el('span', 'n', String(i + 1)), ' ', el('span', 'nm', r.name))
@@ -48,7 +50,7 @@ function start(root) {
   const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
   const sentence = t => t[0].toUpperCase() + t.slice(1) + '.'
 
-  function reset() { S = night(seed, keys()); carry = 0; playing = false; dirty = true; text() }
+  function reset() { S = night(seed, keys()); carry = 0; playing = seen && !held && !still; dirty = true; text() }
   function text() {
     let s = `Night ${seed}, ${mmss(S.t)}.`
     if (S.over) s += S.won ? ' Won.' : ' Lost.'
@@ -90,7 +92,7 @@ function start(root) {
     requestAnimationFrame(frame)
   }
 
-  play.onclick = () => { if (S.over) reset(); playing = !playing; text() }
+  play.onclick = () => { if (S.over) { held = false; reset() } else { playing = !playing; held = !playing } text() }
   again.onclick = () => reset()
   next.onclick = () => { seed++; reset() }
   tryIt.onclick = () => {
@@ -108,6 +110,11 @@ function start(root) {
   }
 
   new ResizeObserver(fit).observe(root)
+  // the night plays by itself while the plan is on screen, unless it was paused by hand
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting
+    if (!S.over && !held && !still) { playing = seen; text() }
+  }, { threshold: 0.35 }).observe(canvas)
   reset(); fit()
   // the lettering on the plan is drawn once; draw it again when the italic has arrived
   document.fonts?.load?.('italic 13px "EB Garamond"').then(() => { forget(); dirty = true }, () => {})
