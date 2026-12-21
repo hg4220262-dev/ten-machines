@@ -35,7 +35,7 @@ python3 -m http.server
 
 and open <http://localhost:8000>.
 
-`node ten.mjs` runs 200 nights with all ten, with each one left out, with each pair left out, and with each one alone, then the Lanchester check (about five minutes):
+`node ten.mjs` runs 200 nights with all ten, with each one left out, with each pair left out, and with each one alone, then the Lanchester check (about fifteen minutes):
 
 ```
 all ten                 117  59%
