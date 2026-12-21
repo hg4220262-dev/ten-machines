@@ -1,29 +1,29 @@
 Nights won out of 200, the same 200 nights for every team.
 
-all ten                 130  65%
-without the scout        12   6%
-without the diver        11   6%
-without the sapper       25  13%
-without the shield      116  58%
-without the lurker       49  25%
-without the climber      43  22%
-without the gunner       94  47%
-without the mechanic    129  65%
-without the walker       60  30%
+all ten                 117  59%
+without the scout        15   8%
+without the diver        10   5%
+without the sapper       28  14%
+without the shield      104  52%
+without the lurker       38  19%
+without the climber      19  10%
+without the gunner       78  39%
+without the mechanic    116  58%
+without the walker       47  24%
 without the small one     0   0%
 
 Without two of them. The small one is needed every time, so it is left out of this.
 
              scout    diver   sapper   shield   lurker  climber   gunner mechanic   walker
-scout           12        2        6       13        3        7       11       12        4
-diver                    11        8       12        7        5       10       13        7
-sapper                            25       32        9       10       28       29       20
-shield                                    116       70       28       27      113       71
-lurker                                              49       16       32       33       39
-climber                                                      43        0       11        0
-gunner                                                                94       85        0
-mechanic                                                                      129       70
-walker                                                                                  60
+scout           15        1        6       14        3        2       10       14       10
+diver                    10        4       10        6        2        6       11        6
+sapper                            28       27        5        6       21       31       13
+shield                                    104       55       27       32      114       62
+lurker                                              38        6       12       21       27
+climber                                                      19        0       14        0
+gunner                                                                78       77        0
+mechanic                                                                      116       59
+walker                                                                                  47
 
 (On the diagonal, one left out; elsewhere, the two in that row and column.)
 

@@ -23,7 +23,7 @@ The base has 34 sensors, a river with a barred culvert, 160 mines, a gun tower, 
 
 ## The combat
 
-Every round is aimed and scattered. Hit chance comes from a circular normal spread (Rayleigh), with the spread set by each gun's accuracy in milliradians, the range, whether the shooter is under fire and how fast the target moves; cover shrinks how much of the target shows. Rounds are fired as a Poisson process. A hit lands on the body, the legs or the tool, and the mechanic swaps broken parts from four spares. The shield's plate stops rounds aimed past it with a probability from the normal distribution, and turns most that strike it square on. Watchers pick robots out at a hazard rate that falls off with distance, and the climber waits for the sentries until its integrated risk of being seen is under 5%. The derivations are in [MATH.md](MATH.md), along with a check of the firefights against Lanchester's square law.
+Every round is aimed and scattered. Hit chance comes from a circular normal spread (Rayleigh), with the spread set by each gun's accuracy in milliradians, the range, whether the shooter is under fire and how fast the target moves; cover shrinks how much of the target shows. Rounds are fired as a Poisson process. A hit lands on the body, the legs or the tool, and the mechanic swaps broken parts from four spares. The shield's plate stops rounds aimed past it with a probability from the normal distribution, and turns most that strike it square on. Watchers pick robots out at a hazard rate that falls off with distance, and the climber waits for the sentries until its integrated risk of being seen is under 5%. No two bodies stand closer than 6 m: robots, guards and the fallen all take up room, robots in the column step round a fallen one, and drones keep apart from each other. The derivations are in [MATH.md](MATH.md), along with a check of the firefights against Lanchester's square law.
 
 ## Running it
 
@@ -38,16 +38,16 @@ and open <http://localhost:8000>.
 `node ten.mjs` runs 200 nights with all ten, with each one left out, with each pair left out, and with each one alone, then the Lanchester check (about five minutes):
 
 ```
-all ten                 130  65%
-without the scout        12   6%
-without the diver        11   6%
-without the sapper       25  13%
-without the shield      116  58%
-without the lurker       49  25%
-without the climber      43  22%
-without the gunner       94  47%
-without the mechanic    129  65%
-without the walker       60  30%
+all ten                 117  59%
+without the scout        15   8%
+without the diver        10   5%
+without the sapper       28  14%
+without the shield      104  52%
+without the lurker       38  19%
+without the climber      19  10%
+without the gunner       78  39%
+without the mechanic    116  58%
+without the walker       47  24%
 without the small one     0   0%
 ```
 

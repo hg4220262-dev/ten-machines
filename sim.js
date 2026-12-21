@@ -23,6 +23,7 @@ const KAPPA = 0.4                                // metres of aiming error for e
 const PLATE = 1.4                                // half the width of the shield's plate, in metres
 const ROBOT_SIGHT = 220                          // the robots see heat
 const SPARES = 4
+const APART = 6                                  // no two bodies closer than this, in metres
 
 // theta is the spread of a gun's rounds in milliradians: at d metres it scatters by theta * d / 1000.
 export const GUNS = {
@@ -47,8 +48,8 @@ export const ROSTER = [
   { key: 'walker',   name: 'walker',    hp: 40, speed: 1.5, weight: 3, r: 0.5,  tool: 'gun', gun: 'rifle', armour: 0.15, job: 'stairs and doors' },
   { key: 'hands',    name: 'small one', hp: 4,  speed: 1.6, weight: 1, r: 0.25, tool: 'hands',    job: 'no weapon' },
 ]
-const START = { scout: 66, diver: 60, sapper: 54, shield: 60, gunner: 54, walker: 48,
-                hands: 42, mechanic: 36, climber: 30, lurker: 24 }
+const START = { scout: 80, diver: 72, sapper: 64, shield: 56, gunner: 50, walker: 44,   // a body apart along the way in
+                hands: 38, mechanic: 32, climber: 26, lurker: 20 }
 const FORWARD = new Set(['shield', 'walker', 'hands', 'mechanic'])   // who goes on to the gate
 const ROOMS = new Set(['hall', 'upper', 'control'])
 
@@ -123,7 +124,7 @@ function world(R) {
   const trees = Array.from({ length: 70 }, () => ({ x: 4 + R() * 56, y: 6 + R() * (H - 12), r: 2 + R() * 2.5 }))
   return { y0, cy, gy, sensors, mines, cols, craters, hold, gun, lurk, door, trees, bars: 4, tower,
            climb: { x: X.wall - 5, y: gy + 125 },
-           house: { x: 830, y: gy + 36, w: 26, h: 16 },
+           house: { x: 826, y: gy + 34, w: 34, h: 18 },
            base: { x: 868, y: 180, w: 100, h: 150, door: { x: 868, y: 255 }, stairs: { x: 904, y: 300 },
                    inner: { x: 944, y: 250 }, console: { x: 956, y: 214 } } }
 }
@@ -137,10 +138,10 @@ function garrison(S) {
     moved: false, v: 0, onWall: false, room: null, ...more })
   add('sentry', X.wall + 1, 80 + S.R() * 150, { onWall: true, dir: 1 })
   add('sentry', X.wall + 1, 330 + S.R() * 150, { onWall: true, dir: -1 })
-  for (const [i, dy] of [-22, 22, -40, 40].entries()) add('yard', w.house.x + 5 + i * 5, w.house.y + 8, { state: 'house', post: w.gy + dy })
+  for (const [i, dy] of [-22, 22, -40, 40].entries()) add('yard', w.house.x + 5 + i * 8, w.house.y + 9, { state: 'house', post: w.gy + dy })
   add('room', 886, 228, { room: 'hall' }); add('room', 892, 322, { room: 'hall' })
   add('room', 952, 312, { room: 'upper' }); add('room', 958, 236, { room: 'control' })
-  for (let i = 0; i < 4; i++) add('squad', X.wall + 6, w.door.y + i * 4, { state: 'waiting' })
+  for (let i = 0; i < 4; i++) add('squad', X.wall + 6, w.door.y + i * (APART + 1), { state: 'waiting' })
   return G
 }
 
@@ -249,16 +250,16 @@ export function night(seed, team = ROSTER.map(r => r.key)) {
 export function step(S) {
   if (S.over) return S
   S.t += DT
-  const all = [...S.units, ...S.guards, ...S.drones]
-  for (const e of all) { e.px = e.x; e.py = e.y }
+  for (const list of [S.units, S.guards, S.drones]) for (const e of list) { e.px = e.x; e.py = e.y }
   plan(S)
   for (const u of S.units) if (active(u)) act(S, u)
   moveColumn(S)
   interior(S)
   defenders(S)
-  for (const e of [...S.units, ...S.guards, ...S.drones]) {
+  apart(S)
+  for (const list of [S.units, S.guards, S.drones]) for (const e of list) {
     e.moved = e.x !== e.px || e.y !== e.py
-    e.v = e.px === undefined ? 0 : hyp(e.x - e.px, e.y - e.py) / DT
+    e.v = e.moved ? hyp(e.x - e.px, e.y - e.py) / DT : 0
   }
   for (const u of S.units) if (active(u) && u.moved) feel(S, u)
   watch(S)
@@ -315,9 +316,9 @@ function plan(S) {
 
   let hold = S.p.len
   if (!S.pathMarked) hold = active(U.scout) ? Math.max(k.tree, U.scout.s - 30) : k.tree
-  else if (!S.culvertOpen && usable(S, U.diver)) hold = k.bank - 6
+  else if (!S.culvertOpen && usable(S, U.diver)) hold = k.bank - APART - 2
   const sp = U.sapper
-  if (usable(S, sp) && !S.laneClear) hold = Math.min(hold, sp.phase === 'go' ? k.mines - 6 : Math.max(sp.s - 8, k.mines - 6))
+  if (usable(S, sp) && !S.laneClear) hold = Math.min(hold, sp.phase === 'go' ? k.mines - APART - 2 : Math.max(sp.s - 8, k.mines - APART - 2))
   if (!S.advance) hold = Math.min(hold, k.hold + 6)
   if (!S.gateOpen) hold = Math.min(hold, k.gate - 2)
   S.holdS = hold
@@ -420,10 +421,15 @@ const JOBS = {
   },
   walker(S, u) {
     if (u.phase !== 'force') return
-    const g = at(S.p, S.k.gate)
-    if (S.gateOpen) { u.order = 'column'; u.phase = ''; u.s = S.k.gate; return }
-    if (u.timer > 0 || go(S, u, g.x, g.y)) {
-      if ((u.timer += DT) >= 25) { S.gateOpen = true; say(S, 'gate forced'); u.order = 'column'; u.phase = ''; u.s = S.k.gate }
+    const g = { x: X.wall - 4, y: S.w.gy + 10 }          // at the hinge side of the gate, out of the column's way
+    const back = () => {
+      let front = -Infinity
+      for (const c of S.units) if (c !== u && c.order === 'column' && active(c)) front = Math.max(front, c.s)
+      u.order = 'column'; u.phase = ''; u.s = Math.max(S.k.gate, front + SPACING); place(S, u)
+    }
+    if (S.gateOpen) return back()
+    if (u.timer > 0 || hyp(g.x - u.x, g.y - u.y) < APART + 1 || go(S, u, g.x, g.y)) {
+      if ((u.timer += DT) >= 25) { S.gateOpen = true; say(S, 'gate forced'); back() }
     }
   },
 }
@@ -437,7 +443,7 @@ function risk(S, u) {
     if (g.kind !== 'sentry' || !alive(g)) continue
     let gy = g.y, dir = g.dir
     for (let t = 0; t < T; t += 1) {
-      gy += dir * 1.2; if (gy < 50 || gy > 510) dir = -dir
+      gy += dir * 1.2; if (gy < 50 || gy > 510) dir = -dir     // (ignoring where they meet, which only shortens a round)
       const x = t < walk ? u.x + (c.x - u.x) * t / walk : X.wall
       Hz += hazard(hyp(X.wall + 1 - x, gy - c.y), GUNS.guard.see, false, t < walk + 20)
     }
@@ -469,7 +475,7 @@ function mend(S, u) {
   const t = u.patient
   if (t) {
     const tx = t.onWall ? X.wall - 4 : t.x, ty = t.y
-    if (hyp(tx - u.x, ty - u.y) > 2.5) return go(S, u, tx, ty)
+    if (hyp(tx - u.x, ty - u.y) > 3) return go(S, u, tx, ty)
     u.timer += DT
     if (t.down) {
       if (u.timer >= 25) { t.down = false; t.hp = Math.ceil(t.max * 0.3); u.timer = 0; say(S, `${t.name} repaired`) }
@@ -507,18 +513,19 @@ function rejoin(S, u) {
   if (S.advance && !FORWARD.has(u.key)) return hide(S, u)
   let tail = Infinity
   for (const c of S.units) if (c.order === 'column' && active(c)) tail = Math.min(tail, c.s)
-  if (tail === Infinity || tail > u.s) u.order = 'column'
+  if (tail === Infinity || tail > u.s) { u.order = 'column'; if (tail !== Infinity) u.s = Math.min(u.s, tail - SPACING) }
 }
 // Out of the way: in the big crater if outside the wall, behind the control building if inside.
 function hide(S, u) {
   u.order = 'park'; u.phase = ''
-  if (u.x < X.wall && !u.onWall) {
-    const n = S.held++, a = n * 2.4, r = 4 + (n % 3) * 3.5
-    u.tx = S.w.hold.x + Math.cos(a) * r; u.ty = S.w.hold.y + Math.sin(a) * r
+  if (u.x < X.wall && !u.onWall) {          // rings in the big crater: one in the middle, then six, then twelve
+    const n = S.held++, ring = n === 0 ? 0 : n < 7 ? 1 : 2, k = ring === 0 ? 0 : ring === 1 ? n - 1 : n - 7
+    const a = (ring === 1 ? k / 6 : k / 12) * 2 * Math.PI + ring * 0.3
+    u.tx = S.w.hold.x + Math.cos(a) * ring * (APART + 0.5); u.ty = S.w.hold.y + Math.sin(a) * ring * (APART + 0.5)
   } else if (u.key === 'shield') { u.tx = X.wall + 14; u.ty = S.w.gy }
   else {
     const n = S.parked++, b = S.w.base
-    u.tx = b.x + b.w + 8 + (n % 2) * 9; u.ty = b.y + 30 + Math.floor(n / 2) * 10
+    u.tx = b.x + b.w + 8 + (n % 2) * (APART + 2); u.ty = b.y + 30 + Math.floor(n / 2) * (APART + 3)
   }
 }
 
@@ -531,12 +538,40 @@ function pace(S, u) {
   if (u.key === 'sapper' && u.phase === 'sweep') f *= 0.6
   return f
 }
-function place(S, u) { const q = at(S.p, u.s); u.x = q.x; u.y = q.y }
+// A robot on the way in stands on the line of the path, except that it steps sideways round any
+// fallen body: far enough off the line that it keeps APART from it, on the side away from it.
+function place(S, u) { const q = spot(S, u, u.s); u.x = q.x; u.y = q.y }
+function spot(S, u, s) {
+  const q = at(S.p, s), q2 = at(S.p, s + 1), tl = hyp(q2.x - q.x, q2.y - q.y) || 1
+  const tx = (q2.x - q.x) / tl, ty = (q2.y - q.y) / tl, nx = -ty, ny = tx
+  let o = 0
+  for (const b of S.units) {
+    if (b === u || !b.present || !(b.down || b.gone) || b.room) continue
+    const dx = b.x - q.x, dy = b.y - q.y, along = dx * tx + dy * ty, perp = dx * nx + dy * ny
+    if (Math.abs(along) >= APART) continue
+    const need = Math.sqrt(APART * APART - along * along)
+    if (Math.abs(o - perp) < need) o = perp >= 0 ? Math.min(o, perp - need) : Math.max(o, perp + need)
+  }
+  return { x: q.x + nx * o, y: q.y + ny * o }
+}
 
 function lead(S, u, cap, target) {
   const ns = Math.min(u.s + u.speed * pace(S, u) * DT, cap, target)
-  if (ns > u.s) { u.s = ns; place(S, u) }
+  if (ns > u.s && room(S, u, ns)) { u.s = ns; place(S, u) }
   return u.s >= target - 1e-9
+}
+// Where the path bends hard, two robots far apart along it can be close in a straight line, so
+// a robot on the path only steps forward if that leaves it APART from everyone ahead of it on the path.
+function room(S, u, ns) {
+  const q = spot(S, u, ns), was = hyp(q.x - u.x, q.y - u.y) < 1e-9 ? null : u
+  for (const o of S.units) {
+    if (o === u || !o.present || o.room) continue
+    const fallen = o.down || o.gone, ahead = active(o) && (o.order === 'column' || o.order === 'lead') && o.s > u.s
+    if (!fallen && !ahead) continue
+    const d = hyp(o.x - q.x, o.y - q.y)
+    if (d < APART - 1e-6 && !(fallen && was && d >= hyp(o.x - u.x, o.y - u.y))) return false   // never closer to a body than it was
+  }
+  return true
 }
 
 function moveColumn(S) {
@@ -544,7 +579,7 @@ function moveColumn(S) {
   let ahead = Infinity
   for (const u of col) {
     const ns = Math.min(u.s + u.speed * pace(S, u) * DT, S.holdS, ahead - SPACING)
-    if (ns > u.s) { u.s = ns; place(S, u) }
+    if (ns > u.s && room(S, u, ns)) { u.s = ns; place(S, u) }
     ahead = u.s
     if (S.gateOpen && u.s >= S.k.gateIn + 2 && u.key !== 'walker' && u.key !== 'hands') hide(S, u)
   }
@@ -578,6 +613,61 @@ function crosses(r, a, b) {
   }
   return t0 < t1
 }
+
+// Nobody stands inside anybody else. Any two bodies on the same side of the wall that are closer
+// than APART are pushed apart along the line between them, the whole way if only one of them can
+// give and half each if both can. Robots in the column or on a scripted task, anyone on the wall,
+// guards at their posts in the building, and the fallen, do not give. Drones keep apart from drones.
+function apart(S) {
+  const bodies = [], movers = []
+  for (const e of S.units) if (e.present) bodies.push(e)
+  for (const e of S.guards) if (e.state !== 'house' && e.state !== 'waiting') bodies.push(e)
+  for (const e of bodies) {
+    e._z = zone(S, e)
+    e._g = e.key ? active(e) && (e.order === 'free' || e.order === 'park' || e.order === 'idle') && !e.onWall
+                 : alive(e) && !e.onWall && e.kind !== 'room'
+    if (e._g) movers.push(e)
+  }
+  const flying = S.drones.filter(alive)
+  for (const d of S.drones) { d._z = 'air'; d._g = alive(d) }
+  if (!movers.length && !flying.length) return
+  for (let pass = 0; pass < 4; pass++) {      // four rounds of pushing settle a crowd
+    sep(movers, bodies)
+    sep(flying, S.drones)
+  }
+  // one caught between two that will not give is pushed out sideways, across the line joining them
+  for (const m of movers) {
+    let a = null, b = null
+    for (const o of bodies) {
+      if (o === m || o._g || o._z !== m._z || Math.abs(o.x - m.x) >= APART || Math.abs(o.y - m.y) >= APART) continue
+      if (hyp(o.x - m.x, o.y - m.y) >= APART || touching(m, o)) continue
+      if (!a) a = o; else { b = o; break }
+    }
+    if (!b) continue
+    const lx = b.x - a.x, ly = b.y - a.y, L = hyp(lx, ly) || 1
+    let nx = -ly / L, ny = lx / L
+    if ((m.x - a.x) * nx + (m.y - a.y) * ny < 0) { nx = -nx; ny = -ny }
+    const off = (m.x - a.x) * nx + (m.y - a.y) * ny
+    m.x += nx * (APART - off); m.y += ny * (APART - off)
+  }
+  sep(movers, bodies)                          // and once more, in case that pushed it into someone else
+}
+// every body that can give, against every other body
+function sep(movers, bodies) {
+  for (const a of movers) for (const b of bodies) {
+    if (a === b) continue
+    let dx = b.x - a.x, dy = b.y - a.y
+    if (dx >= APART || dx <= -APART || dy >= APART || dy <= -APART) continue
+    let d = hyp(dx, dy)
+    if (d >= APART || a._z !== b._z || touching(a, b)) continue
+    if (d < 1e-6) { dx = 1; dy = 0.5; d = hyp(dx, dy) }
+    const push = APART - d, ux = dx / d, uy = dy / d, f = b._g ? 0.5 : 1
+    a.x -= ux * push * f; a.y -= uy * push * f
+    if (b._g) { b.x += ux * push * f; b.y += uy * push * f }
+  }
+}
+// the mechanic at work and the one it is working on, and the small one being carried, are allowed to touch
+const touching = (a, b) => (a.patient === b || b.patient === a) || (a.key === 'hands' && a.order === 'carried') || (b.key === 'hands' && b.order === 'carried')
 
 // ---------------------------------------------------------------- what the ground does to them
 
@@ -709,10 +799,19 @@ function defenders(S) {
   const w = S.w
   for (const g of S.guards) {
     if (!alive(g)) continue
-    if (g.kind === 'sentry' && !S.alarmed) { g.y += g.dir * 1.2 * DT; if (g.y < 50 || g.y > 510) g.dir = -g.dir }
+    if (g.kind === 'sentry' && !S.alarmed) {      // they walk the wall, and turn back at its ends or where they meet
+      const other = S.guards.find(h => h !== g && h.kind === 'sentry' && alive(h))
+      if (other && Math.abs(other.y - g.y) < APART + 1 && Math.sign(other.y - g.y) === g.dir) g.dir = -g.dir
+      g.y += g.dir * 1.2 * DT; if (g.y < 50 || g.y > 510) g.dir = -g.dir
+    }
     else if (g.kind === 'yard') {
       if (g.state === 'house' && S.alarmed && S.t > S.tAlarm + 5) g.state = 'going'
-      if (g.state === 'going' && step2(g, X.wall + 6, g.post, 2)) { g.state = 'post'; g.onWall = true; g.x = X.wall + 1 }
+      if (g.state === 'going' && step2(g, X.wall + 6, g.post, 2)) {
+        // up onto the wall, at the first spot along it that nobody else is standing on
+        const taken = y => S.guards.some(h => h !== g && h.onWall && Math.abs(h.y - y) < APART)
+        for (let k = 1; taken(g.post) && k < 20; k++) g.post += (k % 2 ? 1 : -1) * k * APART
+        g.state = 'post'; g.onWall = true; g.x = X.wall + 1; g.y = g.post
+      }
     } else if (g.kind === 'room' && g.room === 'control' && S.alarmed && !S.inner.phase) { g.room = 'hall'; g.x = 898; g.y = 262 }
     else if (g.kind === 'squad') {
       if (g.state === 'waiting' && S.alarmed && S.t > S.tAlarm + 45) {
@@ -723,7 +822,7 @@ function defenders(S) {
     }
   }
   if (S.alarmed && !S.drones.length && S.t >= S.tAlarm + 30) {
-    for (let i = 0; i < 4; i++) S.drones.push({ kind: 'drone', name: 'drone', x: w.door.x - 2, y: w.door.y + i * 5, hp: 6, max: 6,
+    for (let i = 0; i < 4; i++) S.drones.push({ kind: 'drone', name: 'drone', x: w.door.x - 2 - (i % 2) * 7, y: w.door.y + i * 7, hp: 6, max: 6,
       r: 0.3, gun: GUNS.drone, acc: 0, fired: -99, shotAt: -99, pinned: false, moved: false, v: 0 })
     say(S, 'four drones out')
   }
@@ -744,7 +843,7 @@ function squad(S, g) {
   if (g.pinned && !inCrater(S, g)) {
     let c = null, cd = 30
     for (const k of S.w.craters) { const d = hyp(k.x - g.x, k.y - g.y) - k.r; if (d < cd) { cd = d; c = k } }
-    if (c) return void step2(g, c.x + (g.id % 3 - 1) * 3, c.y + (g.id % 2) * 3, 1.8)
+    if (c) { const a = g.id * 1.7; return void step2(g, c.x + Math.cos(a) * c.r * 0.6, c.y + Math.sin(a) * c.r * 0.6, 1.8) }
   }
   const t = nearestRobot(S, g, false)
   if (t && (t.d > 110 || !los(S, g, t.u))) step2(g, t.u.x, t.u.y, 1.5)
@@ -860,10 +959,11 @@ function interior(S) {
   if (!I.phase) {
     let front = -1
     for (const u of S.units) if (u.order === 'column' && active(u)) front = Math.max(front, u.s)
+    const near = end - 2 * SPACING - 3                       // close enough to the door, the two of them one behind the other
     if (!S.gateOpen || front < end - 6) return
     if (!Hd.present) return fail(S, 'nobody to work the console')
-    if (!active(Hd) || Hd.order !== 'column' || Hd.s < end - 6) return
-    if (active(Wk) && Wk.order === 'column' && Wk.s >= end - 9) {
+    if (!active(Hd) || Hd.order !== 'column' || Hd.s < near) return
+    if (active(Wk) && Wk.order === 'column' && Wk.s >= near) {
       Object.assign(I, { phase: 'door', timer: 8, who: Wk }); Wk.order = 'task'; Hd.order = 'carried'
       say(S, 'walker at the door')
     } else if (!usable(S, Wk)) {
@@ -880,7 +980,7 @@ function interior(S) {
     if (who.room || Hd.room) return fail(S, `${!active(Hd) ? 'small one' : who.name} down inside the building`)
     return
   }
-  const put = (x, y, room) => { who.x = x; who.y = y; who.room = room; Hd.x = x - 3; Hd.y = y + 3; Hd.room = room }
+  const put = (x, y, room) => { who.x = x; who.y = y; who.room = room; Hd.x = x - 5; Hd.y = y + 4; Hd.room = room }
   const via = (pts, f) => at(line(pts), f * line(pts).len)
   switch (I.phase) {
     case 'door':

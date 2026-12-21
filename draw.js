@@ -300,7 +300,7 @@ function night(ctx, S, P, u, focus) {
 
   // the guards: small open squares, faint while still indoors, crossed out once down
   for (const g of S.guards) {
-    const r = 2.6 * u, hidden = g.state === 'house' || g.state === 'waiting'
+    const r = 2.2 * u, hidden = g.state === 'house' || g.state === 'waiting'
     if (g.hp <= 0) { P.ink(0.45, 0.9, g.id); P.cross(g.x, g.y, r * 0.8, 500 + g.id); continue }
     P.ink(hidden ? 0.35 : 1, 1.1, g.id)
     P.path([{ x: g.x - r, y: g.y - r }, { x: g.x + r, y: g.y - r }, { x: g.x + r, y: g.y + r }, { x: g.x - r, y: g.y + r }, { x: g.x - r, y: g.y - r }], 0, 510)
@@ -308,7 +308,7 @@ function night(ctx, S, P, u, focus) {
 
   // the patrol
   for (const d of S.drones) {
-    const r = 4 * u
+    const r = 3.3 * u
     P.ink(d.hp > 0 ? 1 : 0.5, 1.1, 17)
     if (d.hp > 0) P.path([{ x: d.x, y: d.y - r }, { x: d.x + r * 0.9, y: d.y + r * 0.6 }, { x: d.x - r * 0.9, y: d.y + r * 0.6 }, { x: d.x, y: d.y - r }], 0, 330)
     else P.cross(d.x, d.y, r * 0.6, 340)
@@ -317,7 +317,7 @@ function night(ctx, S, P, u, focus) {
   // the ten, numbered as in the key below the plan
   const order = S.units.filter(m => m.present).sort((a, b) => (b.id === focus) - (a.id === focus))
   for (const m of order) {
-    const r = (m.key === 'hands' ? 2.6 : 3.5) * u
+    const r = (m.key === 'hands' ? 2 : 2.6) * u
     if (m.gone) { P.ink(1, 1.4, m.id); P.cross(m.x, m.y, r, 350 + m.id) }
     else if (m.down) {
       ctx.globalAlpha = 1; ctx.fillStyle = PAPER; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 6.28); ctx.fill()
