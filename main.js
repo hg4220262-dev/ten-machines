@@ -1,20 +1,18 @@
-// The page: the plan, a line saying what is happening, and a key of the ten.
-// Clicking a name leaves that machine out.
-import { ROSTER, DT, W, H, night, step, run } from './sim.js'
-import { draw, forget } from './draw.js'
-
-const SPEED = 20        // seconds of the night a second
+// The page: the picture, a line saying what is happening, and a key of the ten.
+// Clicking a name leaves that robot out.
+import { ROSTER, DT, night, step } from './sim.js'
+import { Artist } from './draw.js'
 
 function start(root) {
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e }
   const canvas = el('canvas')
   canvas.setAttribute('role', 'img')
-  canvas.setAttribute('aria-label', 'A plan of the night, from the treeline on the left, across the sensors, the river and the mines, to the wall and the base on the right.')
+  canvas.setAttribute('aria-label', 'The battle from above: ten robots crossing a minefield, a canal and open ground to a walled base.')
   const when = el('span', 'when'), what = el('span', 'what')
-  const play = el('button', null, 'Play'), again = el('button', null, 'Restart'), next = el('button', null, 'Next night')
-  const tryIt = el('button', null, 'Run 200 nights with this team'), tally = el('span', 'result')
+  const play = el('button', null, 'Play'), again = el('button', null, 'Restart'), next = el('button', null, 'Next night'), slow = el('button', null, 'Slow motion')
+  const tryIt = el('button', null, 'Run 50 nights with this team'), tally = el('span', 'result')
   const key = el('ol', 'key'), rows = {}
-  let seed = 1, S, playing = false, focus = 0, dirty = true, carry = 0, last = 0, size = 0, ticket = 0
+  let seed = 2, S, art, playing = false, focus = 0, dirty = true, carry = 0, last = 0, size = 0, ticket = 0, rate = 1, ended = 0
   let seen = false, held = false     // in view; paused by hand
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -40,7 +38,7 @@ function start(root) {
   const log = el('ol', 'told')
   root.replaceChildren(canvas, el('figcaption', null,
     el('p', 'now', when, ' ', what),
-    el('p', 'ctl', play, ' \u00b7 ', again, ' \u00b7 ', next),
+    el('p', 'ctl', play, ' \u00b7 ', again, ' \u00b7 ', next, ' \u00b7 ', slow),
     key,
     el('p', 'hint', 'Click a name to leave it out.'),
     el('details', 'all', el('summary', null, 'Log'), log),
@@ -50,15 +48,16 @@ function start(root) {
   const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
   const sentence = t => t[0].toUpperCase() + t.slice(1) + '.'
 
-  function reset() { S = night(seed, keys()); carry = 0; playing = seen && !held && !still; dirty = true; text() }
+  function reset() {
+    S = night(seed, keys()); S.loud = true
+    art = new Artist(S); art.calm = still; near()
+    carry = 0; ended = 0; playing = seen && !held && !still; dirty = true; text()
+  }
   function text() {
-    let s = `Night ${seed}, ${mmss(S.t)}.`
-    if (S.over) s += S.won ? ' Won.' : ' Lost.'
-    else if (S.alarmed) s += ` Alarm at ${mmss(S.tAlarm)}, reinforced at ${mmss(S.deadline)}.`
-    else s += ' No alarm.'
-    when.textContent = s
+    when.textContent = `Night ${seed}, ${mmss(S.t)}.` + (S.over ? S.won ? ' Won.' : ' Lost.' : '')
     what.textContent = sentence(S.log[S.log.length - 1].text)
-    play.textContent = playing && !S.over ? 'Pause' : 'Play'
+    play.textContent = playing ? 'Pause' : 'Play'
+    slow.textContent = rate < 1 ? 'Full speed' : 'Slow motion'
     for (const u of S.units) rows[u.key].st.textContent = status(u)
     if (log.night !== S) { log.replaceChildren(); log.night = S }
     for (const l of S.log.slice(log.children.length)) log.append(el('li', null, el('span', 't', mmss(l.t)), ' ', sentence(l.text)))
@@ -67,58 +66,72 @@ function start(root) {
     if (!u.present) return ' (left out)'
     if (u.gone) return ' (destroyed)'
     if (u.down) return ' (down)'
-    if (u.key === 'hands' && S.inner.phase === 'console') return ' (at the console)'
-    const broken = [u.broken.tool && u.tool, u.broken.legs && 'legs'].filter(Boolean)
-    return broken.length ? ` (${broken.join(' and ')} broken)` : ''
+    const out = [u.parts.tool.broken && u.tool, u.parts.drive.broken && 'drive'].filter(Boolean)
+    if (out.length) return ` (${out.join(' and ')} out)`
+    return u.at ? ' (at the console)' : ''
   }
 
+  function near() { art.near = size && size < 560 ? 0.66 : 1; if (S.t === 0 && art.near < 1) { art.cam.w = 48; art.cam.x = 25 } }
   function fit() {
     const w = canvas.clientWidth || root.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2)
     if (w === size) return
     size = w
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * H / W * dpr)
-    canvas.style.height = `${w * H / W}px`
+    if (art) near()
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * 9 / 16 * dpr)
+    canvas.style.height = `${w * 9 / 16}px`
     dirty = true
   }
+  function tick() {
+    for (const b of S.all) { b.qx = b.x; b.qy = b.y; b.qa = b.a }
+    if (S.over) ended += DT; else step(S)
+    art.after(S)
+  }
   function frame(now) {
-    const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now
-    if (playing && !S.over) {
-      carry += dt * SPEED
-      let n = 0
-      while (carry >= DT && !S.over) { step(S); carry -= DT; n++ }
-      if (n) { dirty = true; text() }
-      if (S.over) { playing = false; text() }
+    const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now
+    if (playing) {
+      carry += dt * rate
+      const n = S.log.length
+      let k = 0
+      while (carry >= DT) { tick(); carry -= DT; k++ }
+      if (k && (S.log.length !== n || Math.floor(S.t) !== Math.floor(S.t - k * DT) || S.over)) text()
+      if (S.over && ended > 2.5) { playing = false; text() }           // let the smoke clear
+      dirty = true
     }
-    if (dirty && size) { draw(canvas.getContext('2d'), S, size / W, canvas.width / size, focus); dirty = false }
+    if (dirty && size) { art.draw(canvas.getContext('2d'), playing ? carry / DT : 1, focus); dirty = false }
     requestAnimationFrame(frame)
   }
 
-  play.onclick = () => { if (S.over) { held = false; reset() } else { playing = !playing; held = !playing } text() }
-  again.onclick = () => reset()
-  next.onclick = () => { seed++; reset() }
+  play.onclick = () => { if (S.over && !playing) { held = false; reset(); playing = true } else { playing = !playing; held = !playing } text() }
+  again.onclick = () => { held = false; reset() }
+  next.onclick = () => { seed++; held = false; reset() }
+  slow.onclick = () => { rate = rate < 1 ? 1 : 0.12; text() }
   tryIt.onclick = () => {
     const my = ++ticket, k = keys()
-    let s = 1, won = 0
+    let s = 1, won = 0, B = null
     tryIt.disabled = true
     const chunk = () => {
       if (my !== ticket) return
       const t0 = performance.now()
-      while (s <= 200 && performance.now() - t0 < 30) if (run(s++, k).won) won++
-      tally.textContent = s <= 200 ? `${s - 1}\u2026` : `${won} of 200 won.`
-      if (s <= 200) setTimeout(chunk, 0); else tryIt.disabled = false
+      while (s <= 50 && performance.now() - t0 < 24) {
+        B ??= night(s, k)
+        for (let i = 0; i < 60 && !B.over; i++) step(B)
+        if (B.over) { won += B.won; B = null; s++ }
+      }
+      tally.textContent = s <= 50 ? `${s - 1}\u2026` : `${won} of 50 won.`
+      if (s <= 50) setTimeout(chunk, 0); else tryIt.disabled = false
     }
     chunk()
   }
 
   new ResizeObserver(fit).observe(root)
-  // the night plays by itself while the plan is on screen, unless it was paused by hand
+  // it plays by itself while it is on screen, unless it was paused by hand
   new IntersectionObserver(([e]) => {
     seen = e.isIntersecting
     if (!S.over && !held && !still) { playing = seen; text() }
   }, { threshold: 0.35 }).observe(canvas)
   reset(); fit()
-  // the lettering on the plan is drawn once; draw it again when the italic has arrived
-  document.fonts?.load?.('italic 13px "EB Garamond"').then(() => { forget(); dirty = true }, () => {})
+  // the ground's lettering is drawn once; draw it again when the italic has arrived
+  document.fonts?.load?.('italic 13px "EB Garamond"').then(() => { if (S.t < 0.5) reset() }, () => {})
   requestAnimationFrame(frame)
 }
 

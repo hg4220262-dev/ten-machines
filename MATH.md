@@ -1,57 +1,47 @@
 ## The mathematics
 
-Everything that decides a night is one of five random processes, and each is written out here as it is in `sim.js`. The numbers fed into them (the spread of each gun, how far a watcher sees, how many hits a robot takes) are guesses; the processes are not.
+Nobody rolls to hit. A gun scatters its rounds a little, and after that each round flies until it meets something. What follows is what the rounds and the machines obey, as it is in `physics.js`. The laws are standard ones. The numbers for the machines (armour, weight, what it takes to wreck one) are guesses.
 
-### Aimed fire
+### Flight
 
-A round is aimed at the middle of its target and lands off it by a random amount. The sideways and up-and-down errors are taken to be independent and normal with the same standard deviation $\sigma$, so the round's distance $\rho$ from the aim point satisfies $\rho^2 = X^2 + Y^2$ with $X, Y \sim N(0, \sigma^2)$. Then $\rho^2/\sigma^2$ is $\chi^2$ with two degrees of freedom, which is exponential with mean 2, and $\rho$ is Rayleigh:
+Air slows a round by an amount proportional to the square of its speed,
 
-$$P(\rho \le r) = 1 - e^{-r^2 / 2\sigma^2}.$$
+$$\frac{dv}{dt} = -k v^2, \qquad k = \frac{\rho\, C_d\, A}{2m},$$
 
-A target is a disc of radius $r$ (0.25 m for the small one, 0.4 m for a guard, 0.9 m for the shield's plate). Cover leaves a fraction $f$ of it showing, a quarter in a crater and about a third behind the parapet, and a disc of the same area has radius $r\sqrt f$. So
+with $\rho$ the density of air, $A$ the round's cross-section and $m$ its mass. This has an exact solution. After a time $t$ the round is going at $v/(1 + kvt)$ and has covered $\ln(1 + kvt)/k$ metres, so speed falls off with distance as $v = v_0 e^{-kx}$. The program uses these formulas directly at each step, sixty a second, and a round lands where the true path does however far it goes in one step. A rifle round crosses 14 m in a step, so everything along that stretch is tested, not only its end. Water is 800 times as dense as air, and $k$ grows with it, which is why the diver is safe under the canal.
 
-$$P_{\text{hit}} = 1 - \exp\left(-\frac{f r^2}{2\sigma^2}\right), \qquad \sigma^2 = (\theta\, d\, m)^2 + (\kappa v)^2 .$$
+### Scatter and aim
 
-$\theta$ is the gun's spread in radians, so at range $d$ the aim wanders by $\theta d$; $m$ is 2 when the shooter is itself under fire and 1 otherwise; and a target moving at $v$ m/s adds an error of $\kappa v$ from leading it, with $\kappa = 0.4$ s. The two sources are independent, so their variances add. A guard's rifle ($\theta = 6$ mrad) at 100 m against a standing robot of radius 0.5 m hits with $1 - e^{-0.25/0.72} = 0.29$; against the same robot down in a crater, with $0.08$.
+Each round leaves with its direction off by two independent normal angles of standard deviation $s$, one sideways and one up and down. At a range $d$ the share that strike a flat panel of half-width $a$ and half-height $b$ is
 
-### The shield's plate
+$$P = \operatorname{erf}\left(\frac{a}{\sqrt 2\, s d}\right)\operatorname{erf}\left(\frac{b}{\sqrt 2\, s d}\right).$$
 
-A round aimed at a robot behind the shield passes the shield at distance $D$ from the gun, where its sideways error is normal with standard deviation $s = \theta m D$. The plate is $2w = 2.8$ m wide and its middle is offset $o$ from the line of fire, so it stops the round with probability
+The program never uses this formula to decide a hit. It is there to be checked against. The gun is pointed where the target will be when the round arrives, found by iterating on the time of flight, and raised by the $\tfrac12 g t^2$ the round will fall.
 
-$$P_{\text{block}} = \Phi\left(\frac{w - o}{s}\right) - \Phi\left(\frac{-w - o}{s}\right),$$
+### Armour
 
-with $\Phi$ the standard normal distribution function (computed from $\operatorname{erf}$, by Abramowitz and Stegun 7.1.26). A round that strikes the plate within 75° of square on is turned four times in five.
+De Marre's formula gives the speed a round of mass $m$ and calibre $D$ needs to get through a thickness $T$ of steel, struck at an angle $\theta$ from square on:
 
-### Firing
+$$v_\ell = \frac{K D^{0.75}\, T^{0.7}}{\sqrt m\, \cos\theta}, \qquad K = 2400,$$
 
-A gun firing at rate $\lambda$ rounds a second puts $N \sim \mathrm{Poisson}(\lambda\,\Delta t)$ rounds into a step of $\Delta t = 0.2$ s. Each hits on its own with probability $p$, and a thinned Poisson process is Poisson, so the hits are $\mathrm{Poisson}(\lambda p\,\Delta t)$. One gun that keeps hitting with $p$ brings down a target that can take $h$ hits after a time with the $\mathrm{Gamma}(h, \lambda p)$ distribution, whose mean is $h / \lambda p$. A hit falls on the body, the legs or the tool with probabilities 0.62, 0.23 and 0.15; a broken tool stops the robot doing its job until the mechanic swaps it, from one of four spares, in 8 s.
+in kilograms and decimetres. A faster round goes through and comes out at $\sqrt{v^2 - v_\ell^2}$ (Recht and Ipson), and then spends its energy on whatever parts of the machine lie along its line. A slower one breaks up, or, past 55°, glances off with its speed along the plate mostly kept and its speed into the plate reversed and cut to about a third. The shield's two leaves are 27 mm thick and swept back so that fire from ahead meets them at 56°. At that angle a cannon round at 50 m gets through 17 mm.
 
-### Being seen
+### Pushing
 
-A watcher picks a robot out at a hazard rate that falls off with distance,
+A round that stops, or turns, gives up momentum. The impulse $\mathbf J = m(\mathbf v - \mathbf v')$ at a point $\mathbf r$ from the middle of a machine changes its velocity by $\mathbf J/M$ and its spin by $(\mathbf r \times \mathbf J)/I$. Two machines that touch exchange
 
-$$\lambda(d) = \lambda_0\, e^{-(d/R)^2}\, c_{\text{cover}}\, c_{\text{still}},$$
+$$J = \frac{-(1+e)\, v_n}{\dfrac1{M_1} + \dfrac1{M_2} + \dfrac{(\mathbf r_1 \times \mathbf n)^2}{I_1} + \dfrac{(\mathbf r_2 \times \mathbf n)^2}{I_2}}$$
 
-with $\lambda_0 = 0.5$ a second, $R$ the watcher's sight (35 m for a guard at night, 60 m for the tower), $c_{\text{cover}} = 0.25$ in a crater and $c_{\text{still}} = 0.4$ for a robot that is not moving. A robot that is not yet seen is still unseen after time $T$ with probability $\exp(-\int_0^T \lambda\,dt)$, so in a step of length $\Delta t$ it is seen with $1 - e^{-\lambda \Delta t}$, which is exact while the hazard holds still over the step. After the alarm the base fires flares and every $R$ grows to 0.4 of the watcher's range. A robot that fires is seen for 3 s whatever the hazard says.
+along the line $\mathbf n$ between them, with $v_n$ the speed they close at and $e = 0.15$. A machine's tracks can hold it against a sideways shove only up to $\mu g$, so a hard enough one makes it slide.
 
-The climber uses the same formula before it goes up the wall. The sentries walk their rounds of the wall at 1.2 m/s, so their positions over the next minute are known, and the climber adds up
+### Blasts
 
-$$H = \sum_{\text{sentries}} \int_0^T \lambda\big(d_i(t)\big)\,dt$$
+Sadovsky's formulas give the peak pressure, in megapascals, and the impulse, in pascal-seconds, of $w$ kg of TNT at $r$ metres,
 
-over its walk in and its 37 s on the wall, and sets off only when $1 - e^{-H} < 0.05$.
+$$p = \frac{0.085}{z} + \frac{0.3}{z^2} + \frac{0.8}{z^3}, \qquad i = \frac{200\, w^{1/3}}{z}, \qquad z = \frac{r}{w^{1/3}},$$
 
-### Against Lanchester
+and depend on distance only through $z$, which is Hopkinson's scaling. The impulse shoves each machine in proportion to the side it shows. Walls and barriers in the way cut both to a fifth. A shell also throws 26 fragments whose masses are drawn from an exponential distribution, as in Mott's theory, and each of them flies on as a round of its own.
 
-In 1916 F. W. Lanchester wrote down what aimed fire does to two forces $A$ and $B$ that fire at each other, every survivor shooting and spreading its fire over the enemy's survivors:
+### Against the exact answers
 
-$$\frac{dA}{dt} = -\beta B, \qquad \frac{dB}{dt} = -\alpha A, \qquad \alpha = \frac{\lambda_A\, p_A}{h_B}.$$
-
-Here $\alpha$ is the rate at which one of $A$ kills $B$'s soldiers, and $\beta$ the same the other way. Then
-
-$$\frac{d}{dt}\left(\alpha A^2 - \beta B^2\right) = 2\alpha A(-\beta B) - 2\beta B(-\alpha A) = 0,$$
-
-so $\alpha A^2 - \beta B^2$ is fixed for the whole fight. If $\alpha A_0^2 > \beta B_0^2$ then $A$ wins with $A_f = \sqrt{A_0^2 - (\beta/\alpha) B_0^2}$ left. Solving the pair with $\gamma = \sqrt{\alpha\beta}$ gives $B(t) = B_0\cosh\gamma t - A_0\sqrt{\alpha/\beta}\,\sinh\gamma t$, which reaches zero at
-
-$$T = \frac{1}{\gamma}\operatorname{artanh}\left(\frac{B_0}{A_0}\sqrt{\frac{\beta}{\alpha}}\right).$$
-
-`firefight()` in `sim.js` plays exactly this fight with the shots above, and `ten.mjs` runs five of them 400 times each beside Lanchester's numbers, with one hit to kill. The simulation's fights last within about a second of the law's. Its winners come out a little worse off than the law says in four of the five, partly because two rounds in the same step can hit the same soldier, which the smooth law never allows. In the closest, thirty rifles against fifty guards, the law gives the guards the fight with 9.3 left; the simulation's guards end with 9.5 on average, but they lose the fight 46 times in 100, which is the difference between an average and a single fight. With robots that take forty hits the agreement is worse, because a wounded robot keeps firing at its full rate until it falls, where the law lets its fire fade.
+`ten.mjs` prints the comparison. A round stepped sixty times a second agrees with $v_0 e^{-kx}$ to the last digit printed at 400 m. Of 200,000 rounds flown one by one at a panel a metre square, the share that strike it agrees with the integral above to about a tenth of a percentage point from 25 to 200 m. In 20,000 collisions between random bodies the total momentum changes by no more than the rounding of the arithmetic, and none of them gains energy.

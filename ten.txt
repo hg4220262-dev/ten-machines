@@ -1,40 +1,44 @@
 Nights won out of 200, the same 200 nights for every team.
 
-all ten                 117  59%
-without the scout        15   8%
-without the diver        10   5%
-without the sapper       28  14%
-without the shield      104  52%
-without the lurker       38  19%
-without the climber      19  10%
-without the gunner       78  39%
-without the mechanic    116  58%
-without the walker       47  24%
-without the small one     0   0%
+all ten                 122   61%
+without the scout        89   45%
+without the diver        63   32%
+without the sapper        0    0%
+without the shield       31   16%
+without the lurker       18    9%
+without the climber      64   32%
+without the gunner       83   42%
+without the mechanic     78   39%
+without the walker      110   55%
+without the small one     0    0%
+walker and climber out    0    0%
 
-Without two of them. The small one is needed every time, so it is left out of this.
+Any one of them alone: 0 of 200.
+A night that is won takes 95 seconds, by the median.
 
-             scout    diver   sapper   shield   lurker  climber   gunner mechanic   walker
-scout           15        1        6       14        3        2       10       14       10
-diver                    10        4       10        6        2        6       11        6
-sapper                            28       27        5        6       21       31       13
-shield                                    104       55       27       32      114       62
-lurker                                              38        6       12       21       27
-climber                                                      19        0       14        0
-gunner                                                                78       77        0
-mechanic                                                                      116       59
-walker                                                                                  47
+A rifle round slowed by the air, stepped as in the battle, against v exp(-kx).
 
-(On the diagonal, one left out; elsewhere, the two in that row and column.)
+metres       stepped     exact
+50            787.87    787.87
+100           747.87    747.87
+200           673.87    673.87
+400           547.10    547.10
 
-Any one of them alone: 0 of 2000.
+Share of 200,000 rounds from a guard's rifle that strike a panel one metre square,
+flown one by one, against the normal integral over the panel.
 
-Firefights on open ground, one hit kills, against Lanchester's square law.
-Survivors on each side, and how long it took; P is how often the first side won.
+metres         flown  integral
+25            0.8905    0.8896
+50            0.4331    0.4344
+100           0.1335    0.1340
+200           0.0354    0.0354
 
-fight                                 simulated         Lanchester    P
-60 guards v 40 guards, 100 m   42.5  0.0  4.6 s    44.7  0.0  4.0 s   1.00
-50 guards v 45 guards, 100 m   18.7  2.6  8.1 s    21.8  0.0  7.4 s   0.83
-30 rifles v 50 guards, 100 m    4.8  9.5  3.9 s     0.0  9.3  4.9 s   0.46
-20 rifles v 50 guards, 100 m    0.0 34.4  2.1 s     0.0 37.8  1.6 s   0.00
-15 ambushers v 40 guards, 150 m  6.0  3.1  4.3 s     7.2  0.0  3.8 s   0.78
+20,000 collisions between random bodies: momentum changed by at most 4e-16 of itself,
+and none of them came out with more energy than it went in with.
+
+Millimetres of steel each round gets through at 50 m, by the angle it strikes at.
+
+                0°     30°     56°
+rifle         10.2     8.3     4.5
+heavy         23.3    19.0    10.1
+cannon        38.3    31.2    16.7
